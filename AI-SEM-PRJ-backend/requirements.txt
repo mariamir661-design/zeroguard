@@ -1,0 +1,9 @@
+# Core API, static analysis, and tabular ML features.
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+pydantic==2.10.4
+pydantic-settings==2.7.1
+flask==3.1.0
+numpy==1.26.4
+scikit-learn==1.5.2
+pymongo==4.10.1

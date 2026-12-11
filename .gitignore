@@ -1,0 +1,42 @@
+# Environment files and local credentials
+.env
+.env.*
+!.env.example
+
+# Python bytecode, environments, and test caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+env/
+
+# JavaScript dependencies and build output
+node_modules/
+dist/
+build/
+out/
+coverage/
+.next/
+.nuxt/
+.cache/
+.vite/
+
+# Editor and operating system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Local logs and generated runtime/model artifacts
+*.log
+AI-SEM-PRJ-backend/data/datasets/
+AI-SEM-PRJ-backend/data/models/
+
+# Tester or user supplied data
+**/*tester*
+**/*personal*
+**/*user_data*
+**/*userdata*
+**/*private_data*

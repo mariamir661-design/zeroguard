@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ZeroGuard AI — Zero-Day Vulnerability Prediction</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Exo+2:wght@300;400;600;700;900&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="zeroday.css">
+</head>
+<body>
+<div id="boot-screen">
+  <div class="boot-content">
+    <div class="boot-logo">ZG</div>
+    <div class="boot-text">ZEROGUARD AI INITIALIZING...</div>
+    <div class="boot-bar"><div class="boot-fill"></div></div>
+    <div class="boot-status" id="boot-status">Loading threat intelligence modules...</div>
+  </div>
+</div>
+ 
+<div id="app" class="hidden">
+  <!-- Sidebar -->
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-logo">
+      <div class="logo-icon">ZG</div>
+      <div class="logo-text">
+        <span class="logo-main">ZeroGuard</span>
+        <span class="logo-sub">AI Security Platform</span>
+      </div>
+    </div>
+    <nav class="sidebar-nav">
+      <a href="#" class="nav-item active" data-page="dashboard" onclick="switchPage('dashboard'); return false;">
+        <span class="nav-icon">⬡</span>
+        <span class="nav-label">Dashboard</span>
+        <span class="nav-ping"></span>
+      </a>
+      <a href="#" class="nav-item" data-page="insights" onclick="switchPage('insights'); return false;">
+        <span class="nav-icon">◈</span>
+        <span class="nav-label">Insights</span>
+      </a>
+      <a href="#" class="nav-item" data-page="modellab" onclick="switchPage('modellab'); return false;">
+        <span class="nav-icon">ML</span>
+        <span class="nav-label">Model Lab</span>
+      </a>
+      <a href="#" class="nav-item" data-page="alerts" onclick="switchPage('alerts'); return false;">
+        <span class="nav-icon">◉</span>
+        <span class="nav-label">Alerts</span>
+        <span class="nav-badge" id="alerts-count">0</span>
+      </a>
+      <a href="#" class="nav-item" data-page="explainability" onclick="switchPage('explainability'); return false;">
+        <span class="nav-icon">◎</span>
+        <span class="nav-label">Explainability</span>
+      </a>
+      <a href="#" class="nav-item" data-page="reports" onclick="switchPage('reports'); return false;">
+        <span class="nav-icon">▣</span>
+        <span class="nav-label">AI Reports</span>
+      </a>
+    </nav>
+    <div class="sidebar-footer">
+      <div class="system-status">
+        <div class="status-dot pulse" id="system-status-dot"></div>
+        <span id="system-status-label">Checking analysis API...</span>
+      </div>
+      <div class="threat-level">
+        <span class="tl-label">Risk in scan history</span>
+        <span class="tl-value" id="history-risk-status">NO SCANS</span>
+      </div>
+    </div>
+  </aside>
+ 
+  <!-- Main Content -->
+  <main class="main-content">
+    <!-- Top Bar -->
+    <header class="topbar">
+      <div class="topbar-inner">
+        <button class="hamburger" id="hamburger">☰</button>
+        <div class="topbar-title" id="page-title">Dashboard</div>
+        <div class="topbar-right">
+          <div class="scan-counter">
+            <span class="sc-num" id="scan-count">0</span>
+            <span class="sc-label">total scans</span>
+          </div>
+          <div class="user-avatar">AI</div>
+        </div>
+      </div>
+    </header>
+ 
+    <!-- Pages -->
+    <div class="pages">
+ 
+      <!-- DASHBOARD PAGE -->
+      <div class="page active" id="page-dashboard">
+        <div class="page-header">
+          <h1>Vulnerability Analysis <span class="accent">Engine</span></h1>
+          <p>Scan source code for risky patterns and get evidence with remediation suggestions.</p>
+        </div>
+ 
+        <div class="dashboard-grid">
+          <!-- Upload Panel -->
+          <div class="card upload-card" id="upload-card">
+            <div class="card-header">
+              <span class="card-icon">⬆</span>
+              <h2>Code Input</h2>
+              <div class="card-actions">
+                <button class="btn-ghost" id="paste-btn">Paste</button>
+                <button class="btn-ghost" id="sample-btn">Sample</button>
+              </div>
+            </div>
+            <div class="drop-zone" id="drop-zone">
+              <div class="drop-icon">{ }</div>
+              <p class="drop-text">Drop your code file here</p>
+              <p class="drop-sub">or paste code below · supports C, Python, JS, Java, PHP</p>
+              <input type="file" id="file-input" accept=".c,.py,.js,.java,.php,.cpp,.h" hidden>
+              <button class="btn-secondary" onclick="document.getElementById('file-input').click()">Browse Files</button>
+            </div>
+            <div class="code-editor-wrap">
+              <div class="editor-header">
+                <div class="editor-dots">
+                  <span class="dot red"></span><span class="dot yellow"></span><span class="dot green"></span>
+                </div>
+                <span class="editor-filename" id="editor-filename">untitled.c</span>
+                <span class="editor-lang" id="editor-lang">C</span>
+              </div>
+              <textarea class="code-editor" id="code-editor" spellcheck="false" placeholder="// Paste your code here...
+#include &lt;stdio.h&gt;
+#include &lt;string.h&gt;
+ 
+void processInput(char *input) {
+    char buffer[64];
+    strcpy(buffer, input); // potential buffer overflow
+    printf(&quot;%s&quot;, buffer);
+}"></textarea>
+              <div class="line-overlay" id="line-overlay"></div>
+            </div>
+            <button class="btn-analyze" id="analyze-btn">
+              <span class="btn-scan-icon">⬡</span>
+              <span>Analyze Vulnerability</span>
+              <div class="btn-glow"></div>
+            </button>
+          </div>
+ 
+          <!-- Results Panel -->
+          <div class="card results-card" id="results-card">
+            <div class="card-header">
+              <span class="card-icon">◉</span>
+              <h2>Analysis Results</h2>
+              <div class="result-badge hidden" id="result-badge"></div>
+            </div>
+ 
+            <!-- Idle State -->
+            <div class="results-idle" id="results-idle">
+              <div class="idle-icon">⬡</div>
+              <p>Awaiting code submission...</p>
+              <p class="idle-sub">Run analysis to see vulnerability predictions</p>
+            </div>
+ 
+            <!-- Scanning State -->
+            <div class="results-scanning hidden" id="results-scanning">
+              <div class="scan-animation">
+                <div class="scan-ring r1"></div>
+                <div class="scan-ring r2"></div>
+                <div class="scan-ring r3"></div>
+                <div class="scan-core">
+                  <span class="scan-text-anim">AI</span>
+                </div>
+              </div>
+              <div class="terminal-output" id="terminal-output">
+                <p class="term-line"><span class="term-prompt">$</span> Initializing scan engine...</p>
+              </div>
+            </div>
+ 
+            <!-- Result State -->
+            <div class="results-done hidden" id="results-done">
+              <div class="risk-meter-wrap">
+                <svg class="risk-dial" viewBox="0 0 200 120">
+                  <defs>
+                    <linearGradient id="safeGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                      <stop offset="0%" style="stop-color:#00ff88"/>
+                      <stop offset="50%" style="stop-color:#ffcc00"/>
+                      <stop offset="100%" style="stop-color:#ff3366"/>
+                    </linearGradient>
+                  </defs>
+                  <path d="M 20 100 A 80 80 0 0 1 180 100" fill="none" stroke="#1a2744" stroke-width="16" stroke-linecap="round"/>
+                  <path id="dial-arc" d="M 20 100 A 80 80 0 0 1 180 100" fill="none" stroke="url(#safeGrad)" stroke-width="16" stroke-linecap="round" stroke-dasharray="251" stroke-dashoffset="251"/>
+                  <text x="100" y="90" text-anchor="middle" class="dial-score" id="dial-score">0%</text>
+                  <text x="100" y="108" text-anchor="middle" class="dial-label">Risk Score</text>
+                </svg>
+                <div class="verdict-badge" id="verdict-badge">ANALYZING</div>
+              </div>
+ 
+              <div class="metrics-row">
+                <div class="metric-box">
+                  <span class="metric-val" id="m-lines">—</span>
+                  <span class="metric-lab">Lines Scanned</span>
+                </div>
+                <div class="metric-box">
+                  <span class="metric-val danger" id="m-vulns">—</span>
+                  <span class="metric-lab">Issues Found</span>
+                </div>
+                <div class="metric-box">
+                  <span class="metric-val" id="m-time">—</span>
+                  <span class="metric-lab">Scan Time</span>
+                </div>
+              </div>
+ 
+              <div class="explanation-panel" id="explanation-panel">
+                <h3>⚠ Vulnerability Explanation</h3>
+                <div class="exp-content" id="exp-content"></div>
+              </div>
+ 
+              <div class="highlighted-lines" id="highlighted-lines">
+                <h3>Risky Code Lines</h3>
+                <div class="risky-code" id="risky-code"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+ 
+      <!-- INSIGHTS PAGE -->
+      <div class="page hidden" id="page-insights">
+        <div class="page-header">
+          <h1>Data <span class="accent">Insights</span></h1>
+          <p>Analytics on vulnerability patterns and model performance</p>
+        </div>
+        <div class="insights-grid">
+          <div class="card chart-card">
+            <div class="card-header"><span class="card-icon">◈</span><h2>Vulnerabilities Over Time</h2></div>
+            <canvas id="chart-timeline" height="200"></canvas>
+          </div>
+          <div class="card chart-card">
+            <div class="card-header"><span class="card-icon">◈</span><h2>Vulnerability Types</h2></div>
+            <canvas id="chart-types" height="200"></canvas>
+          </div>
+          <div class="card metrics-card">
+            <div class="card-header"><span class="card-icon">◎</span><h2>Model Performance</h2></div>
+            <div class="perf-metrics">
+              <div class="perf-item">
+                <div class="perf-label">Accuracy</div>
+                <div class="perf-bar-wrap"><div class="perf-bar" data-val="94.7" style="--clr:#00ff88"></div></div>
+                <div class="perf-val">94.7%</div>
+              </div>
+              <div class="perf-item">
+                <div class="perf-label">Accuracy</div>
+                <div class="perf-bar-wrap"><div class="perf-bar" data-val="91.2" style="--clr:#00cfff"></div></div>
+                <div class="perf-val">91.2%</div>
+              </div>
+              <div class="perf-item">
+                <div class="perf-label">Precision</div>
+                <div class="perf-bar-wrap"><div class="perf-bar" data-val="93.5" style="--clr:#9d7fff"></div></div>
+                <div class="perf-val">93.5%</div>
+              </div>
+              <div class="perf-item">
+                <div class="perf-label">Recall</div>
+                <div class="perf-bar-wrap"><div class="perf-bar" data-val="89.1" style="--clr:#ffcc00"></div></div>
+                <div class="perf-val">89.1%</div>
+              </div>
+              <div class="perf-item">
+                <div class="perf-label">AUC-ROC</div>
+                <div class="perf-bar-wrap"><div class="perf-bar" data-val="97.3" style="--clr:#ff6b6b"></div></div>
+                <div class="perf-val">97.3%</div>
+              </div>
+            </div>
+          </div>
+          <div class="card stat-card">
+            <div class="card-header"><span class="card-icon">▣</span><h2>Platform Stats</h2></div>
+            <div class="stat-grid">
+              <div class="stat-item"><span class="stat-num">12,847</span><span class="stat-lbl">Files Analyzed</span></div>
+              <div class="stat-item"><span class="stat-num danger">3,291</span><span class="stat-lbl">Vulnerabilities</span></div>
+              <div class="stat-item"><span class="stat-num">247</span><span class="stat-lbl">Zero-Days Found</span></div>
+              <div class="stat-item"><span class="stat-num safe">9,556</span><span class="stat-lbl">Clean Files</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+ 
+      <!-- MODEL LAB PAGE -->
+      <div class="page hidden" id="page-modellab">
+        <div class="page-header">
+          <h1>Model <span class="accent">Lab</span></h1>
+          <p>MegaVul training metrics, model comparison, and synthetic augmentation results</p>
+        </div>
+        <div class="model-lab-grid">
+          <div class="card chart-card">
+            <div class="card-header"><span class="card-icon">ML</span><h2>Model Accuracy Comparison</h2></div>
+            <canvas id="chart-model-accuracy" height="240"></canvas>
+          </div>
+          <div class="card chart-card">
+            <div class="card-header"><span class="card-icon">AI</span><h2>Precision / Recall</h2></div>
+            <canvas id="chart-model-pr" height="240"></canvas>
+          </div>
+          <div class="card metrics-card">
+            <div class="card-header"><span class="card-icon">◎</span><h2>Training Summary</h2></div>
+            <div class="card-actions" style="padding: 0 20px 8px">
+              <button class="btn-ghost" id="train-gan-btn">Train MegaVul Models</button>
+            </div>
+            <div class="model-summary" id="model-summary"></div>
+          </div>
+          <div class="card metrics-card">
+            <div class="card-header"><span class="card-icon">GAN</span><h2>Synthetic Augmentation</h2></div>
+            <div class="model-summary" id="augmentation-summary"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ALERTS PAGE -->
+      <div class="page hidden" id="page-alerts">
+        <div class="page-header">
+          <h1>Security <span class="accent">Alerts</span></h1>
+          <p>Real-time vulnerability alerts and threat notifications</p>
+        </div>
+        <div class="alerts-controls">
+          <input type="text" class="alert-search" placeholder="Search alerts..." id="alert-search">
+          <div class="filter-pills">
+            <button class="pill active" data-filter="all">All</button>
+            <button class="pill" data-filter="critical">Critical</button>
+            <button class="pill" data-filter="high">High</button>
+            <button class="pill" data-filter="medium">Medium</button>
+            <button class="pill" data-filter="low">Low</button>
+          </div>
+        </div>
+        <div class="alerts-list" id="alerts-list"></div>
+      </div>
+ 
+      <!-- EXPLAINABILITY PAGE -->
+      <div class="page hidden" id="page-explainability">
+        <div class="page-header">
+          <h1>Model <span class="accent">Explainability</span></h1>
+          <p>Feature importance and AI reasoning behind vulnerability predictions</p>
+        </div>
+        <div class="explain-grid">
+          <div class="card">
+            <div class="card-header"><span class="card-icon">◈</span><h2>Feature Importance</h2></div>
+            <canvas id="chart-features" height="260"></canvas>
+          </div>
+          <div class="card explain-panel">
+            <div class="card-header"><span class="card-icon">◉</span><h2>AI Reasoning</h2></div>
+            <div class="reasoning-blocks">
+              <div class="reason-block critical">
+                <div class="reason-icon">⚠</div>
+                <div class="reason-body">
+                  <h4>Unsafe Input Handling</h4>
+                  <p>This code is vulnerable because of <strong>unsafe input handling</strong>. The `strcpy()` function does not perform bounds checking, allowing an attacker to overflow the 64-byte buffer with malicious input exceeding its capacity.</p>
+                </div>
+              </div>
+              <div class="reason-block high">
+                <div class="reason-icon">⬡</div>
+                <div class="reason-body">
+                  <h4>Memory Corruption Risk</h4>
+                  <p>Stack-based buffer overflow detected. An attacker can overwrite the return address and redirect execution to arbitrary shellcode, leading to full system compromise.</p>
+                </div>
+              </div>
+              <div class="reason-block medium">
+                <div class="reason-icon">◎</div>
+                <div class="reason-body">
+                  <h4>No Input Validation</h4>
+                  <p>The function accepts raw external input without length validation or sanitization. All external data must be treated as untrusted and validated before processing.</p>
+                </div>
+              </div>
+            </div>
+            <div class="shap-section">
+              <h3>SHAP Value Contribution</h3>
+              <div class="shap-bars" id="shap-bars"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+ 
+      <!-- REPORTS PAGE -->
+      <div class="page hidden" id="page-reports">
+        <div class="page-header">
+          <h1>AI-Generated <span class="accent">Report</span></h1>
+          <p>Automated vulnerability assessment and remediation guidance</p>
+        </div>
+        <div class="report-container">
+          <div class="report-header-bar">
+            <div class="report-meta">
+              <div class="rm-item"><span class="rm-label">Report ID</span><span class="rm-val" id="report-id">Pending</span></div>
+              <div class="rm-item"><span class="rm-label">Generated</span><span class="rm-val" id="report-date"></span></div>
+              <div class="rm-item"><span class="rm-label">Severity</span><span class="rm-val critical-text" id="report-severity">Pending</span></div>
+            </div>
+          </div>
+ 
+          <div class="report-body" id="report-body">
+            <div class="report-section">
+              <h3><span class="rs-num">01</span> Executive Summary</h3>
+              <div class="report-text" id="report-summary"></div>
+            </div>
+            <div class="report-section">
+              <h3><span class="rs-num">02</span> Exploit Scenario</h3>
+              <div class="report-text exploit-box" id="report-exploit"></div>
+            </div>
+            <div class="report-section">
+              <h3><span class="rs-num">03</span> Remediation Steps</h3>
+              <div class="remediation-steps" id="report-fixes"></div>
+            </div>
+            <div class="report-section">
+              <h3><span class="rs-num">04</span> Secure Code Example</h3>
+              <div class="code-editor-wrap">
+                <div class="editor-header">
+                  <div class="editor-dots"><span class="dot red"></span><span class="dot yellow"></span><span class="dot green"></span></div>
+                  <span class="editor-filename">fixed_code.c</span>
+                  <span class="editor-lang safe-lang">SECURE</span>
+                </div>
+                <pre class="secure-code" id="secure-code"></pre>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+ 
+    </div><!-- /pages -->
+  </main>
+</div>
+ 
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="zeroday.js?v=10"></script>
+</body>
+</html>

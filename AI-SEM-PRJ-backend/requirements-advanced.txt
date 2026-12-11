@@ -1,0 +1,15 @@
+# Optional integrations and larger ML/data tooling. Install after requirements.txt.
+-r requirements.txt
+pandas==2.2.3
+xgboost==2.1.4
+shap==0.46.0
+lime==0.2.0.1
+imbalanced-learn==0.12.4
+torch==2.5.1
+transformers==4.46.3
+kaggle==1.6.17
+datasets==3.1.0
+openai==1.59.7
+google-genai>=1.0.0
+# TensorFlow 2.10 does not support Python 3.11; BiLSTM is skipped there.
+tensorflow==2.10.1; python_version < "3.11"
