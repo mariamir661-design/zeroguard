@@ -15,6 +15,7 @@ class ScanHistory:
         self.max_items = max_items
         self._collection: Any | None = None
         self._mongo_checked = False
+        self._mongo_error: str | None = None
 
     def record(self, result: AnalysisResponse) -> None:
         top_issue = result.explanations[0].feature if result.explanations else "none"
@@ -39,8 +40,9 @@ class ScanHistory:
         if collection is not None:
             try:
                 collection.insert_one(item.copy())
-            except Exception:
+            except Exception as exc:
                 self._collection = None
+                self._mongo_error = type(exc).__name__
 
     def insights(self) -> InsightsResponse:
         items = self._load_items()
@@ -92,8 +94,9 @@ class ScanHistory:
         if collection is not None:
             try:
                 return int(collection.count_documents({"scanned_at": {"$gte": start_utc, "$lt": end_utc}}))
-            except Exception:
+            except Exception as exc:
                 self._collection = None
+                self._mongo_error = type(exc).__name__
 
         return sum(
             1
@@ -125,12 +128,13 @@ class ScanHistory:
             for label in labels
         ]
 
-    def storage_status(self) -> dict[str, str | bool]:
+    def storage_status(self) -> dict[str, str | bool | None]:
         collection = self._mongo_collection()
         settings = get_settings()
         return {
             "mongo_enabled": bool(settings.mongodb_uri),
             "mongo_connected": collection is not None,
+            "mongo_error": self._mongo_error,
             "database": settings.mongodb_database,
             "collection": settings.mongodb_scan_collection,
             "fallback": "memory",
@@ -141,8 +145,9 @@ class ScanHistory:
         if collection is not None:
             try:
                 return collection.find_one({}, {"_id": 0}, sort=[("scanned_at", -1)])
-            except Exception:
+            except Exception as exc:
                 self._collection = None
+                self._mongo_error = type(exc).__name__
         return self._items[-1] if self._items else None
 
     def _load_items(self) -> list[dict]:
@@ -157,8 +162,9 @@ class ScanHistory:
                 .limit(self.max_items)
             )
             return list(reversed(docs))
-        except Exception:
+        except Exception as exc:
             self._collection = None
+            self._mongo_error = type(exc).__name__
             return list(self._items)
 
     def _mongo_collection(self) -> Any | None:
@@ -180,8 +186,11 @@ class ScanHistory:
             collection.create_index("severity")
             collection.create_index("risk_label")
             self._collection = collection
-        except Exception:
+        except Exception as exc:
             self._collection = None
+            self._mongo_error = type(exc).__name__
+        else:
+            self._mongo_error = None
         return self._collection
 
 
