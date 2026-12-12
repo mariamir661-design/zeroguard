@@ -94,19 +94,6 @@ class ModelMetric(BaseModel):
     status: str = "trained"
 
 
-class TrainingResponse(BaseModel):
-    trained_at: str
-    summary_source: str = "trained_run"
-    dataset_size: int
-    train_size: int
-    test_size: int
-    selected_features: list[str]
-    best_model: str
-    metrics: list[ModelMetric]
-    transformer_status: dict[str, str]
-    augmentation_notes: list[str] = Field(default_factory=list)
-
-
 class EvaluationCase(BaseModel):
     case_id: str
     language: str
@@ -125,6 +112,20 @@ class ModelEvaluationResponse(BaseModel):
     included_cases: int
     errors_truncated: bool = False
     cases: list[EvaluationCase] = Field(default_factory=list)
+
+
+class TrainingResponse(BaseModel):
+    trained_at: str
+    summary_source: str = "trained_run"
+    dataset_size: int
+    train_size: int
+    test_size: int
+    selected_features: list[str]
+    best_model: str
+    metrics: list[ModelMetric]
+    transformer_status: dict[str, str]
+    augmentation_notes: list[str] = Field(default_factory=list)
+    evaluation: ModelEvaluationResponse | None = None
 
 
 class XAIResponse(BaseModel):

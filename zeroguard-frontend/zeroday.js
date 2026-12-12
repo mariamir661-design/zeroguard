@@ -636,7 +636,7 @@ function initModelLab() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           include_bilstm: false,
-          dataset_path: "data/datasets/megavul_full_normalized.jsonl",
+          dataset_path: "app/data/model_lab_demo.jsonl",
           use_smote: true,
           use_gan_augmentation: false,
           random_state: 42,
@@ -658,8 +658,9 @@ function initModelLab() {
       renderModelPrecisionRecallChart(trained);
       renderModelSummary(data, trained);
       renderAugmentationSummary(data);
-      await refreshModelEvaluation();
-      trainBtn.textContent = "MegaVul Training Complete";
+      if (data.evaluation) renderModelEvaluation(data.evaluation);
+      else await refreshModelEvaluation();
+      trainBtn.textContent = "Demo Training Complete";
     } catch (error) {
       const summary = document.getElementById("model-summary");
       if (summary) summary.textContent = `Training failed: ${error.message}`;
@@ -667,7 +668,7 @@ function initModelLab() {
     } finally {
       setTimeout(() => {
         trainBtn.disabled = false;
-        trainBtn.textContent = "Train MegaVul Models";
+        trainBtn.textContent = "Train Demo Models";
       }, 2200);
     }
   });
@@ -892,7 +893,8 @@ async function refreshModelLab() {
     renderModelPrecisionRecallChart(trained);
     renderModelSummary(data, trained);
     renderAugmentationSummary(data);
-    await refreshModelEvaluation();
+    if (data.evaluation) renderModelEvaluation(data.evaluation);
+    else await refreshModelEvaluation();
   } catch (error) {
     const summary = document.getElementById("model-summary");
     if (summary) summary.innerHTML = `<div class="model-note">Model metrics are unavailable. Start the backend and train the models first.</div>`;
@@ -907,45 +909,53 @@ async function refreshModelEvaluation() {
   try {
     const response = await fetch(`${API_BASE_URL}/ml/evaluation`);
     if (!response.ok) throw new Error(`Evaluation cases returned ${response.status}`);
-    modelEvaluation = await response.json();
-    const cases = modelEvaluation.cases || [];
-    summary.textContent = modelEvaluation.trained
-      ? `${modelEvaluation.model}: ${modelEvaluation.total_errors} actual errors across ${modelEvaluation.total_test_cases.toLocaleString()} held-out cases. Showing ${cases.length} error and reference cases${modelEvaluation.errors_truncated ? "; error list capped at 200" : ""}.`
-      : "No trained model or held-out evaluation cases are available yet.";
-    tbody.replaceChildren();
-    if (!cases.length) {
-      const row = document.createElement("tr");
-      const cell = document.createElement("td");
-      cell.colSpan = 7;
-      cell.textContent = "No evaluation records are available. Train the Model Lab to generate cases.";
-      row.append(cell);
-      tbody.append(row);
-    } else {
-      for (const item of cases) {
-        const row = document.createElement("tr");
-        const values = [item.case_id, item.language, item.true_label, item.predicted_label,
-          `${(Number(item.predicted_probability || 0) * 100).toFixed(1)}%`, item.error_type || "—"];
-        for (const value of values) {
-          const cell = document.createElement("td");
-          cell.textContent = value;
-          if (value === "FN" || value === "FP") cell.className = "evaluation-error";
-          row.append(cell);
-        }
-        const codeCell = document.createElement("td");
-        const code = document.createElement("code");
-        code.textContent = item.code_snippet || "";
-        codeCell.append(code);
-        row.append(codeCell);
-        tbody.append(row);
-      }
-    }
-    if (exportBtn) exportBtn.disabled = !cases.length;
+    renderModelEvaluation(await response.json());
   } catch (error) {
     modelEvaluation = null;
     summary.textContent = "Held-out evaluation cases are unavailable. Train a model first, then refresh Model Lab.";
     tbody.replaceChildren();
     if (exportBtn) exportBtn.disabled = true;
   }
+}
+
+function renderModelEvaluation(data) {
+  const summary = document.getElementById("evaluation-summary");
+  const tbody = document.getElementById("evaluation-cases-body");
+  const exportBtn = document.getElementById("export-evaluation-btn");
+  if (!summary || !tbody) return;
+  modelEvaluation = data;
+  const cases = data.cases || [];
+  summary.textContent = data.trained
+    ? `${data.model}: ${data.total_errors} actual errors across ${Number(data.total_test_cases || 0).toLocaleString()} held-out cases. Showing ${cases.length} error and reference cases${data.errors_truncated ? "; error list capped at 200" : ""}.`
+    : "No trained model or held-out evaluation cases are available yet.";
+  tbody.replaceChildren();
+  if (!cases.length) {
+    const row = document.createElement("tr");
+    const cell = document.createElement("td");
+    cell.colSpan = 7;
+    cell.textContent = "No evaluation records are available. Train the Model Lab to generate cases.";
+    row.append(cell);
+    tbody.append(row);
+  } else {
+    for (const item of cases) {
+      const row = document.createElement("tr");
+      const values = [item.case_id, item.language, item.true_label, item.predicted_label,
+        `${(Number(item.predicted_probability || 0) * 100).toFixed(1)}%`, item.error_type || "—"];
+      for (const value of values) {
+        const cell = document.createElement("td");
+        cell.textContent = value;
+        if (value === "FN" || value === "FP") cell.className = "evaluation-error";
+        row.append(cell);
+      }
+      const codeCell = document.createElement("td");
+      const code = document.createElement("code");
+      code.textContent = item.code_snippet || "";
+      codeCell.append(code);
+      row.append(codeCell);
+      tbody.append(row);
+    }
+  }
+  if (exportBtn) exportBtn.disabled = !cases.length;
 }
 
 function exportModelEvaluationCsv() {

@@ -14,6 +14,8 @@ NORMALIZED_PATH = DATASET_DIR / "normalized_dataset.jsonl"
 
 def load_dataset_records(path: str | None = None) -> list[dict[str, Any]]:
     target = Path(path) if path else NORMALIZED_PATH
+    if not target.is_absolute() and not target.exists():
+        target = Path(__file__).resolve().parents[2] / target
     if not target.exists():
         return []
 

@@ -134,7 +134,11 @@ def train_models(
         stratify=y,
     )
     augmentation_notes: list[str] = []
-    if len(samples) < 500:
+    if dataset_path and "model_lab_demo" in dataset_path.lower():
+        augmentation_notes.append(
+            f"The bundled Kaggle CVE Fix Pairs demo sample has {len(samples)} labeled rows; these metrics are for demonstration and are not a MegaVul or real-world accuracy estimate."
+        )
+    elif len(samples) < 500:
         augmentation_notes.append(
             f"Only {len(samples)} labeled examples were used; these metrics are for demonstration and are not a reliable estimate of real-world accuracy."
         )
@@ -278,7 +282,7 @@ def train_models(
     registry.evaluation_total_test_cases = int(len(y_test))
     registry.evaluation_total_errors = int(len(error_indices))
     registry.evaluation_errors_truncated = len(error_indices) > max_error_cases
-    if dataset_path and "megavul" in dataset_path.lower():
+    if dataset_path and any(source in dataset_path.lower() for source in ("megavul", "model_lab_demo")):
         _persist_registry()
 
     return training_summary()
@@ -302,6 +306,7 @@ def training_summary() -> TrainingResponse:
         metrics=registry.metrics,
         transformer_status=registry.transformer_status or _transformer_status(),
         augmentation_notes=registry.augmentation_notes,
+        evaluation=training_evaluation() if registry.is_trained else None,
     )
 
 
