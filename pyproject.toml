@@ -1,0 +1,2 @@
+[tool.vercel]
+entrypoint = "AI-SEM-PRJ-backend.app.main:app"
