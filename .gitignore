@@ -33,6 +33,9 @@ desktop.ini
 *.log
 AI-SEM-PRJ-backend/data/datasets/
 AI-SEM-PRJ-backend/data/models/
+!AI-SEM-PRJ-backend/data/models/
+AI-SEM-PRJ-backend/data/models/*
+!AI-SEM-PRJ-backend/data/models/trained_registry.joblib
 
 # Tester or user supplied data
 **/*tester*
