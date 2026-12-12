@@ -6,7 +6,7 @@
 <title>ZeroGuard AI — Zero-Day Vulnerability Prediction</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Exo+2:wght@300;400;600;700;900&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="zeroday.css">
+<link rel="stylesheet" href="zeroday.css?v=17">
 </head>
 <body>
 <div id="boot-screen">
@@ -45,7 +45,7 @@
       <a href="#" class="nav-item" data-page="alerts" onclick="switchPage('alerts'); return false;">
         <span class="nav-icon">◉</span>
         <span class="nav-label">Alerts</span>
-        <span class="nav-badge" id="alerts-count">0</span>
+        <span class="nav-badge" id="alerts-count" aria-live="polite">0</span>
       </a>
       <a href="#" class="nav-item" data-page="explainability" onclick="switchPage('explainability'); return false;">
         <span class="nav-icon">◎</span>
@@ -76,10 +76,10 @@
         <button class="hamburger" id="hamburger">☰</button>
         <div class="topbar-title" id="page-title">Dashboard</div>
         <div class="topbar-right">
-          <div class="scan-counter">
-            <span class="sc-num" id="scan-count">0</span>
-            <span class="sc-label">today's scans</span>
-          </div>
+          <button class="scan-counter" type="button" title="Open saved reports">
+            <span class="sc-num" id="scan-count">—</span>
+            <span class="sc-label">total scans</span>
+          </button>
           <div class="user-avatar">AI</div>
         </div>
       </div>
@@ -109,7 +109,7 @@
             <div class="drop-zone" id="drop-zone">
               <div class="drop-icon">{ }</div>
               <p class="drop-text">Drop your code file here</p>
-              <p class="drop-sub">or paste code below · supports C, Python, JS, Java, PHP</p>
+              <p class="drop-sub">or paste code below · supports C, C++, Python, JavaScript, Java, PHP</p>
               <input type="file" id="file-input" accept=".c,.py,.js,.java,.php,.cpp,.h" hidden>
               <button class="btn-secondary" onclick="document.getElementById('file-input').click()">Browse Files</button>
             </div>
@@ -195,7 +195,7 @@ void processInput(char *input) {
                 </div>
                 <div class="metric-box">
                   <span class="metric-val danger" id="m-vulns">—</span>
-                  <span class="metric-lab">Issues Found</span>
+                  <span class="metric-lab">Findings</span>
                 </div>
                 <div class="metric-box">
                   <span class="metric-val" id="m-time">—</span>
@@ -203,13 +203,14 @@ void processInput(char *input) {
                 </div>
               </div>
  
+              <button type="button" id="scan-alert" hidden aria-live="polite"></button>
               <div class="explanation-panel" id="explanation-panel">
-                <h3>⚠ Vulnerability Explanation</h3>
+                <h3>Scan findings</h3>
                 <div class="exp-content" id="exp-content"></div>
               </div>
  
               <div class="highlighted-lines" id="highlighted-lines">
-                <h3>Risky Code Lines</h3>
+                <h3>Lines to review</h3>
                 <div class="risky-code" id="risky-code"></div>
               </div>
             </div>
@@ -223,52 +224,55 @@ void processInput(char *input) {
           <h1>Data <span class="accent">Insights</span></h1>
           <p>Analytics on vulnerability patterns and model performance</p>
         </div>
+        <h3>Model comparison · held-out test results</h3>
+        <div id="insight-model-values"></div>
         <div class="insights-grid">
           <div class="card chart-card">
-            <div class="card-header"><span class="card-icon">◈</span><h2>Vulnerabilities Over Time</h2></div>
+            <div class="card-header"><span class="card-icon">◈</span><h2>Scans by severity</h2></div>
             <canvas id="chart-timeline" height="200"></canvas>
           </div>
           <div class="card chart-card">
-            <div class="card-header"><span class="card-icon">◈</span><h2>Vulnerability Types</h2></div>
-            <canvas id="chart-types" height="200"></canvas>
+            <div class="card-header"><span class="card-icon">◈</span><h2>Most frequent findings</h2></div>
+            <div class="metric-plot" hidden><canvas id="chart-types" height="200"></canvas></div>
+            <div id="finding-counts"></div>
           </div>
           <div class="card metrics-card">
             <div class="card-header"><span class="card-icon">◎</span><h2>Model Performance</h2></div>
-            <div class="perf-metrics">
+            <p class="model-note" id="performance-source">Loading held-out metrics…</p><div class="perf-metrics">
               <div class="perf-item">
-                <div class="perf-label">Accuracy</div>
-                <div class="perf-bar-wrap"><div class="perf-bar" data-val="94.7" style="--clr:#00ff88"></div></div>
-                <div class="perf-val">94.7%</div>
+                <div class="perf-label">F1 score</div>
+                <div class="perf-bar-wrap"><div class="perf-bar" data-val="0" style="--clr:#00ff88"></div></div>
+                <div class="perf-val">—</div>
               </div>
               <div class="perf-item">
                 <div class="perf-label">Accuracy</div>
-                <div class="perf-bar-wrap"><div class="perf-bar" data-val="91.2" style="--clr:#00cfff"></div></div>
-                <div class="perf-val">91.2%</div>
+                <div class="perf-bar-wrap"><div class="perf-bar" data-val="0" style="--clr:#00cfff"></div></div>
+                <div class="perf-val">—</div>
               </div>
               <div class="perf-item">
                 <div class="perf-label">Precision</div>
-                <div class="perf-bar-wrap"><div class="perf-bar" data-val="93.5" style="--clr:#9d7fff"></div></div>
-                <div class="perf-val">93.5%</div>
+                <div class="perf-bar-wrap"><div class="perf-bar" data-val="0" style="--clr:#9d7fff"></div></div>
+                <div class="perf-val">—</div>
               </div>
               <div class="perf-item">
                 <div class="perf-label">Recall</div>
-                <div class="perf-bar-wrap"><div class="perf-bar" data-val="89.1" style="--clr:#ffcc00"></div></div>
-                <div class="perf-val">89.1%</div>
+                <div class="perf-bar-wrap"><div class="perf-bar" data-val="0" style="--clr:#ffcc00"></div></div>
+                <div class="perf-val">—</div>
               </div>
               <div class="perf-item">
                 <div class="perf-label">AUC-ROC</div>
-                <div class="perf-bar-wrap"><div class="perf-bar" data-val="97.3" style="--clr:#ff6b6b"></div></div>
-                <div class="perf-val">97.3%</div>
+                <div class="perf-bar-wrap"><div class="perf-bar" data-val="0" style="--clr:#ff6b6b"></div></div>
+                <div class="perf-val">—</div>
               </div>
             </div>
           </div>
           <div class="card stat-card">
             <div class="card-header"><span class="card-icon">▣</span><h2>Platform Stats</h2></div>
             <div class="stat-grid">
-              <div class="stat-item"><span class="stat-num">12,847</span><span class="stat-lbl">Files Analyzed</span></div>
-              <div class="stat-item"><span class="stat-num danger">3,291</span><span class="stat-lbl">Vulnerabilities</span></div>
-              <div class="stat-item"><span class="stat-num">247</span><span class="stat-lbl">Zero-Days Found</span></div>
-              <div class="stat-item"><span class="stat-num safe">9,556</span><span class="stat-lbl">Clean Files</span></div>
+              <div class="stat-item"><span class="stat-num">—</span><span class="stat-lbl">Total scans</span></div>
+              <div class="stat-item"><span class="stat-num danger">—</span><span class="stat-lbl">Risky scans</span></div>
+              <div class="stat-item"><span class="stat-num">—</span><span class="stat-lbl">Critical scans</span></div>
+              <div class="stat-item"><span class="stat-num safe">—</span><span class="stat-lbl">Safe scans</span></div>
             </div>
           </div>
         </div>
@@ -278,21 +282,21 @@ void processInput(char *input) {
       <div class="page hidden" id="page-modellab">
         <div class="page-header">
           <h1>Model <span class="accent">Lab</span></h1>
-          <p>Model comparison and evaluation on the loaded labeled corpus</p>
+          <p>MegaVul training metrics, model comparison, and synthetic augmentation results</p>
         </div>
-        <div class="model-lab-grid">
+        <div id="metric-values"></div><div class="model-lab-grid">
           <div class="card chart-card">
             <div class="card-header"><span class="card-icon">ML</span><h2>Model Accuracy Comparison</h2></div>
-            <canvas id="chart-model-accuracy" height="240"></canvas>
+            <div class="metric-plot"><canvas id="chart-model-accuracy" height="240"></canvas></div>
           </div>
           <div class="card chart-card">
             <div class="card-header"><span class="card-icon">AI</span><h2>Precision / Recall</h2></div>
-            <canvas id="chart-model-pr" height="240"></canvas>
+            <div class="metric-plot"><canvas id="chart-model-pr" height="240"></canvas></div>
           </div>
           <div class="card metrics-card">
             <div class="card-header"><span class="card-icon">◎</span><h2>Training Summary</h2></div>
             <div class="card-actions" style="padding: 0 20px 8px">
-              <button class="btn-ghost" id="train-gan-btn">Load MegaVul Model</button>
+              <button class="btn-ghost" id="train-gan-btn">Train MegaVul Models</button>
             </div>
             <div class="model-summary" id="model-summary"></div>
           </div>
@@ -307,25 +311,24 @@ void processInput(char *input) {
             <h2>Held-Out Evaluation Cases</h2>
             <button class="btn-ghost" id="export-evaluation-btn" disabled>Export CSV</button>
           </div>
-          <p class="model-evaluation-note" id="evaluation-summary" role="status">Loading held-out predictions from the saved MegaVul run.</p>
+          <p class="model-evaluation-note" id="evaluation-summary" role="status">Train a model to inspect real held-out predictions.</p>
           <div class="model-evaluation-scroll">
             <table class="model-evaluation-table">
               <thead>
                 <tr><th>Case</th><th>Language</th><th>Expected</th><th>Predicted</th><th>Risk probability</th><th>Error</th><th>Code sample</th></tr>
               </thead>
               <tbody id="evaluation-cases-body">
-                <tr><td colspan="7">Loading evaluation examples from the saved MegaVul model.</td></tr>
+                <tr><td colspan="7">Train a model to load held-out evaluation cases.</td></tr>
               </tbody>
             </table>
           </div>
         </div>
       </div>
 
-      <!-- ALERTS PAGE -->
       <div class="page hidden" id="page-alerts">
         <div class="page-header">
-          <h1>Security <span class="accent">Alerts</span></h1>
-          <p>Real-time vulnerability alerts and threat notifications</p>
+          <h1>Security <span class="accent">Alerts</span> <span id="alert-live" role="status">Connecting…</span></h1>
+          <p>Each risky scan creates one alert. Select a row to review its findings.</p>
         </div>
         <div class="alerts-controls">
           <input type="text" class="alert-search" placeholder="Search alerts..." id="alert-search">
@@ -337,6 +340,7 @@ void processInput(char *input) {
             <button class="pill" data-filter="low">Low</button>
           </div>
         </div>
+        <p id="alert-status" role="status"></p>
         <div class="alerts-list" id="alerts-list"></div>
       </div>
  
@@ -344,12 +348,13 @@ void processInput(char *input) {
       <div class="page hidden" id="page-explainability">
         <div class="page-header">
           <h1>Model <span class="accent">Explainability</span></h1>
-          <p>Feature importance and AI reasoning behind vulnerability predictions</p>
+          <p>Feature values and rule evidence for the latest scan</p>
         </div>
+        <div id="explain-models"></div>
         <div class="explain-grid">
           <div class="card">
-            <div class="card-header"><span class="card-icon">◈</span><h2>Feature Importance</h2></div>
-            <canvas id="chart-features" height="260"></canvas>
+            <div class="card-header"><span class="card-icon">◈</span><h2>Measured code features</h2></div>
+            <div id="chart-features" style="padding:18px"></div>
           </div>
           <div class="card explain-panel">
             <div class="card-header"><span class="card-icon">◉</span><h2>AI Reasoning</h2></div>
@@ -377,7 +382,7 @@ void processInput(char *input) {
               </div>
             </div>
             <div class="shap-section">
-              <h3>SHAP Value Contribution</h3>
+              <h3>Finding weights by rule</h3>
               <div class="shap-bars" id="shap-bars"></div>
             </div>
           </div>
@@ -389,6 +394,13 @@ void processInput(char *input) {
         <div class="page-header">
           <h1>AI-Generated <span class="accent">Report</span></h1>
           <p>Automated vulnerability assessment and remediation guidance</p>
+        </div>
+        <div class="zg-archive">
+          <label for="saved-scans">Scan history</label>
+          <select id="saved-scans" disabled></select>
+          <button id="newer" disabled>Newer</button><button id="older" disabled>Older</button>
+          <button id="save-report" disabled>Download report</button>
+          <small id="archive-status" role="status"></small>
         </div>
         <div class="report-container">
           <div class="report-header-bar">
@@ -405,20 +417,20 @@ void processInput(char *input) {
               <div class="report-text" id="report-summary"></div>
             </div>
             <div class="report-section">
-              <h3><span class="rs-num">02</span> Exploit Scenario</h3>
-              <div class="report-text exploit-box" id="report-exploit"></div>
+              <h3><span class="rs-num">02</span> Findings and evidence</h3>
+              <div class="report-text" id="report-exploit"></div>
             </div>
             <div class="report-section">
               <h3><span class="rs-num">03</span> Remediation Steps</h3>
               <div class="remediation-steps" id="report-fixes"></div>
             </div>
             <div class="report-section">
-              <h3><span class="rs-num">04</span> Secure Code Example</h3>
+              <h3><span class="rs-num">04</span> Review and verification</h3>
               <div class="code-editor-wrap">
                 <div class="editor-header">
                   <div class="editor-dots"><span class="dot red"></span><span class="dot yellow"></span><span class="dot green"></span></div>
-                  <span class="editor-filename">fixed_code.c</span>
-                  <span class="editor-lang safe-lang">SECURE</span>
+                  <span class="editor-filename">Remediation guidance</span>
+                  <span class="editor-lang safe-lang">REVIEW</span>
                 </div>
                 <pre class="secure-code" id="secure-code"></pre>
               </div>
@@ -432,6 +444,11 @@ void processInput(char *input) {
 </div>
  
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-<script src="zeroday.js?v=10"></script>
+<script>
+if (["localhost", "127.0.0.1"].includes(location.hostname)) {
+  window.ZEROGUARD_API_BASE_URL ||= location.port === "8827" ? "/api/v1" : "http://127.0.0.1:8010/api/v1";
+}
+</script>
+<script src="zeroday.js?v=17"></script>
 </body>
 </html>

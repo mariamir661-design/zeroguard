@@ -6,8 +6,8 @@ from app.core.config import Settings
 from app.models.schemas import ExplanationItem, Remediation
 from app.models.schemas import AnalysisResponse, BatchAnalysisResponse, CodeAnalysisRequest
 from app.services.advanced_ai import llm_remediation
-from app.services.business_checks import business_checks
 from app.services.features import extract_features
+from app.services.business_checks import business_checks
 from app.services.ml_pipeline import explain_xai, predict_ml, registry
 from app.services.predictor import RiskPredictor
 from app.services.remediation import build_explanations, build_remediation, top_feature_values
@@ -20,12 +20,11 @@ class VulnerabilityAnalyzer:
 
     def analyze(self, request: CodeAnalysisRequest) -> AnalysisResponse:
         features = extract_features(request.code, request.language)
-        # Add deterministic calculation and validation findings without changing
-        # the trained model's feature schema.
+        # Keep scenario checks separate from the trained model's input schema.
         features.pattern_hits[:0] = list(islice(business_checks(request.code, request.language), 10))
         prediction = self.predictor.predict(features, self.settings.risk_threshold)
         ml_prediction = predict_ml(request.code, request.language)
-        explanations = build_explanations(features, prediction.contributions)
+        explanations = build_explanations(features)
 
         risk_score = prediction.risk_score
         risk_label = prediction.label
@@ -36,9 +35,12 @@ class VulnerabilityAnalyzer:
             risk_label = "risky" if risk_score >= self.settings.risk_threshold else "safe"
             confidence = round(max(prediction.confidence, float(ml_prediction["confidence"])), 4)
         if risk_label == "risky" and not explanations:
-            explanations = [_fallback_ml_explanation(request.code, risk_score)]
+            explanations = [_fallback_ml_explanation(risk_score)]
         severity = _final_severity(risk_score, risk_label, explanations, prediction.severity)
         remediation = build_remediation(features)
+        if not features.pattern_hits and explanations:
+            remediation = Remediation(summary=explanations[0].evidence,
+                                      secure_pattern=explanations[0].recommendation)
         remediation_provider = "template"
         remediation_status = "generated from local remediation templates"
         if self.settings.gemini_api_key or self.settings.google_api_key:
@@ -73,6 +75,7 @@ class VulnerabilityAnalyzer:
                     "risk_label": prediction.label,
                     "confidence": prediction.confidence,
                 },
+                "line_count": features.line_count,
                 "parse_error": features.parse_error,
                 "risk_threshold": self.settings.risk_threshold,
                 "remediation_provider": remediation_provider,
@@ -109,38 +112,13 @@ def _final_severity(
     return {value: key for key, value in ranked.items()}[final_level]
 
 
-def _fallback_ml_explanation(code: str, risk_score: float) -> ExplanationItem:
-    lines = code.splitlines()
-    line_no = _most_interesting_line(lines)
-    evidence_line = lines[line_no - 1].strip() if 0 < line_no <= len(lines) else "submitted snippet"
+def _fallback_ml_explanation(risk_score: float) -> ExplanationItem:
     return ExplanationItem(
         feature="ml_model_risk_signal",
-        contribution=round(min(0.35, max(0.12, risk_score - 0.35)), 4),
+        title="Elevated aggregate risk",
+        contribution=round(risk_score, 4),
         severity="medium" if risk_score < 0.7 else "high",
-        evidence=f"The trained MegaVul model raised the risk score; review line {line_no}: {evidence_line}",
-        recommendation="Review this control path manually, add explicit validation/fail-closed behavior, and verify with tests.",
+        evidence="The combined score reached the review threshold without a line-specific finding. "
+                 "The score alone cannot identify a defect.",
+        recommendation="Check the score breakdown and test boundary values before accepting this result.",
     )
-
-
-def _most_interesting_line(lines: list[str]) -> int:
-    keywords = (
-        "auth",
-        "otp",
-        "token",
-        "password",
-        "success",
-        "verify",
-        "login",
-        "eval",
-        "exec",
-        "system",
-        "query",
-        "input",
-        "return",
-        "if ",
-    )
-    for index, line in enumerate(lines, start=1):
-        lowered = line.lower()
-        if any(keyword in lowered for keyword in keywords):
-            return index
-    return 1

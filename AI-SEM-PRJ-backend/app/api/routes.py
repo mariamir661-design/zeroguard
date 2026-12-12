@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from app.core.config import Settings, get_settings
 from app.models.schemas import (
@@ -33,7 +33,6 @@ from app.services.ml_pipeline import (
     train_models,
     training_evaluation,
     training_summary,
-    load_mega_vul_model,
 )
 from app.services.predictor import RiskPredictor
 
@@ -83,6 +82,15 @@ def latest_scan() -> dict:
     return {"scan": scan_history.latest_scan()}
 
 
+@router.get("/scans")
+def saved_reports(request: Request, offset: int = Query(0, ge=0), limit: int = Query(25, ge=1, le=50)):
+    # Local single-user report archive. Do not expose all reports on a public deployment.
+    if not request.client or request.client.host not in {"127.0.0.1", "::1"}:
+        raise HTTPException(status_code=403, detail="Local archive only")
+    rows = scan_history.page(offset, limit + 1)
+    return {"scans": rows[:limit], "more": len(rows) > limit}
+
+
 @router.post("/ml/train", response_model=TrainingResponse)
 def train_ml(request: TrainingRequest) -> TrainingResponse:
     try:
@@ -95,14 +103,6 @@ def train_ml(request: TrainingRequest) -> TrainingResponse:
         )
     except (OSError, ValueError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-
-@router.post("/ml/load", response_model=TrainingResponse)
-def load_ml_model() -> TrainingResponse:
-    try:
-        return load_mega_vul_model()
-    except ValueError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
 @router.get("/ml/experiments", response_model=TrainingResponse)

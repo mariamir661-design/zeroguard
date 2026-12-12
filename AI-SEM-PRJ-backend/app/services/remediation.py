@@ -32,32 +32,19 @@ def top_feature_values(features: CodeFeatures) -> list[FeatureValue]:
     ]
 
 
-def build_explanations(features: CodeFeatures, contributions: dict[str, float]) -> list[ExplanationItem]:
-    items: list[ExplanationItem] = []
-    for hit in features.pattern_hits:
-        items.append(_from_pattern_hit(hit))
-
-    for feature, contribution in sorted(contributions.items(), key=lambda item: item[1], reverse=True):
-        if contribution <= 0.001:
-            continue
-        if feature == "pattern_evidence" and items:
-            continue
-        if any(item.feature == feature for item in items):
-            continue
-        items.append(
-            ExplanationItem(
-                feature=feature,
-                contribution=round(contribution, 4),
-                severity=_severity_from_contribution(contribution),
-                evidence=_generic_evidence(feature),
-                recommendation=_generic_recommendation(feature),
-            )
-        )
-    return items[:10]
+def build_explanations(features: CodeFeatures) -> list[ExplanationItem]:
+    # Score inputs (e.g. complexity) are not additional defects.
+    return [_from_pattern_hit(hit) for hit in features.pattern_hits]
 
 
 def build_remediation(features: CodeFeatures) -> Remediation:
     keys = {hit.key for hit in features.pattern_hits}
+    logic = [hit for hit in features.pattern_hits if hit.key.startswith("logic:")]
+    if logic and not any(
+        h.severity == "critical" and not h.key.startswith("logic:") for h in features.pattern_hits
+    ):
+        primary = next((h for h in logic if h.severity == "critical"), logic[0])
+        return Remediation(summary=primary.recommendation, secure_pattern=primary.recommendation)
 
     if any(key.startswith("dangerous_call:os.system") or "subprocess" in key for key in keys):
         return Remediation(
@@ -128,34 +115,10 @@ def _from_pattern_hit(hit: PatternHit) -> ExplanationItem:
     location = f"line {hit.line}" if hit.line else "unknown line"
     return ExplanationItem(
         feature=hit.key,
+        title=hit.title,
+        line=hit.line,
         contribution=round(hit.weight, 4),
         severity=hit.severity,  # type: ignore[arg-type]
         evidence=f"{hit.evidence} ({location})",
         recommendation=hit.recommendation,
     )
-
-
-def _severity_from_contribution(contribution: float) -> str:
-    if contribution >= 0.22:
-        return "critical"
-    if contribution >= 0.14:
-        return "high"
-    if contribution >= 0.07:
-        return "medium"
-    return "low"
-
-
-def _generic_evidence(feature: str) -> str:
-    return {
-        "complexity": "Higher complexity makes security review harder and increases hidden-path risk.",
-        "untrusted_input_surface": "The snippet accepts input or touches external resources.",
-        "pattern_evidence": "Multiple static-analysis signals contributed to the score.",
-    }.get(feature, "This feature increased the model risk score.")
-
-
-def _generic_recommendation(feature: str) -> str:
-    return {
-        "complexity": "Split complex code paths and add focused validation tests.",
-        "untrusted_input_surface": "Validate, normalize, and constrain all external input before use.",
-        "pattern_evidence": "Review the highlighted risky lines and apply the suggested secure patterns.",
-    }.get(feature, "Review this feature and reduce exposure where practical.")

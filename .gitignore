@@ -32,11 +32,7 @@ desktop.ini
 # Local logs and generated runtime/model artifacts
 *.log
 AI-SEM-PRJ-backend/data/datasets/
-AI-SEM-PRJ-backend/data/history.sqlite3*
 AI-SEM-PRJ-backend/data/models/
-!AI-SEM-PRJ-backend/data/models/
-AI-SEM-PRJ-backend/data/models/*
-!AI-SEM-PRJ-backend/data/models/trained_registry.joblib
 
 # Tester or user supplied data
 **/*tester*
@@ -44,3 +40,7 @@ AI-SEM-PRJ-backend/data/models/*
 **/*user_data*
 **/*userdata*
 **/*private_data*
+
+.venv312/
+AI-SEM-PRJ-backend/data/history.sqlite3*
+AI-SEM-PRJ-backend/data/history-legacy.json

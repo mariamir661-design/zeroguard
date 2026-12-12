@@ -1,7 +1,7 @@
 from __future__ import annotations
 
+import hashlib
 import json
-import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -21,10 +21,9 @@ from app.services.dataset_ingestion import load_dataset_records
 from app.services.features import extract_features
 
 
-BACKEND_ROOT = Path(__file__).resolve().parents[2]
-MODEL_ARTIFACT_PATH = BACKEND_ROOT / "data" / "models" / "trained_registry.joblib"
-TRAINING_SUMMARY_PATH = BACKEND_ROOT / "data" / "datasets" / "megavul_full_training_summary.json"
-SAVED_BENCHMARK_PATH = BACKEND_ROOT / "app" / "data" / "megavul_training_summary.json"
+MODEL_ARTIFACT_PATH = Path("data/models/trained_registry.joblib")
+TRAINING_SUMMARY_PATH = Path("data/datasets/megavul_full_training_summary.json")
+SAVED_BENCHMARK_PATH = Path(__file__).resolve().parents[1] / "data" / "megavul_training_summary.json"
 
 FEATURE_NAMES = [
     "parse_error",
@@ -54,6 +53,7 @@ class MLRegistry:
     trained_at: str | None = None
     best_model_name: str | None = None
     best_model: Any | None = None
+    models: dict[str, Any] = field(default_factory=dict)
     selected_features: list[str] = field(default_factory=list)
     metrics: list[ModelMetric] = field(default_factory=list)
     transformer_status: dict[str, str] = field(default_factory=dict)
@@ -67,6 +67,7 @@ class MLRegistry:
     evaluation_total_test_cases: int = 0
     evaluation_total_errors: int = 0
     evaluation_errors_truncated: bool = False
+    reconstructed: bool = False
 
     @property
     def is_trained(self) -> bool:
@@ -136,11 +137,7 @@ def train_models(
         stratify=y,
     )
     augmentation_notes: list[str] = []
-    if dataset_path and "model_lab_demo" in dataset_path.lower():
-        augmentation_notes.append(
-            f"The bundled Kaggle CVE Fix Pairs demo sample has {len(samples)} labeled rows; these metrics are for demonstration and are not a MegaVul or real-world accuracy estimate."
-        )
-    elif len(samples) < 500:
+    if len(samples) < 500:
         augmentation_notes.append(
             f"Only {len(samples)} labeled examples were used; these metrics are for demonstration and are not a reliable estimate of real-world accuracy."
         )
@@ -151,16 +148,12 @@ def train_models(
             neighbors = max(1, min(5, np.bincount(y_train).min() - 1))
             before = len(X_train)
             X_train, y_train = SMOTE(random_state=random_state, k_neighbors=neighbors).fit_resample(X_train, y_train)
-            augmentation_notes.append(f"SMOTE balancing changed training rows from {before:,} to {len(X_train):,}.")
+            if len(X_train) == before:
+                augmentation_notes.append(f"SMOTE checked class balance; training rows stayed at {len(X_train)} because classes were already balanced.")
+            else:
+                augmentation_notes.append(f"SMOTE balancing changed training rows from {before} to {len(X_train)}.")
         except Exception:
-            before = len(X_train)
-            try:
-                X_train, y_train = _smote_resample_fallback(X_train, y_train, random_state)
-                augmentation_notes.append(
-                    f"SMOTE balancing used the scikit-learn fallback and changed training rows from {before:,} to {len(X_train):,}."
-                )
-            except Exception as exc:
-                augmentation_notes.append(f"SMOTE balancing could not be applied: {type(exc).__name__}: {exc}")
+            augmentation_notes.append("SMOTE balancing was requested but could not be applied.")
     if use_gan_augmentation and len(set(y_train)) == 2:
         before = len(X_train)
         X_train, y_train, gan_note = _feature_space_gan_augment(X_train, y_train, random_state=random_state)
@@ -257,7 +250,7 @@ def train_models(
         error_type = None
         if true_label != predicted_label:
             error_type = "FN" if true_label == "risky" else "FP"
-        snippet = _redact_evaluation_snippet(text_test[index])
+        snippet = text_test[index]
         if len(snippet) > 4000:
             snippet = snippet[:4000] + "... [truncated]"
         evaluation_cases.append(
@@ -274,6 +267,7 @@ def train_models(
 
     registry.trained_at = datetime.now(timezone.utc).isoformat()
     registry.best_model_name = best_metric.model
+    registry.models = trained
     registry.best_model = best_model
     registry.selected_features = selected_features
     registry.metrics = metrics
@@ -288,7 +282,8 @@ def train_models(
     registry.evaluation_total_test_cases = int(len(y_test))
     registry.evaluation_total_errors = int(len(error_indices))
     registry.evaluation_errors_truncated = len(error_indices) > max_error_cases
-    if dataset_path and any(source in dataset_path.lower() for source in ("megavul", "model_lab_demo")):
+    registry.reconstructed = False
+    if dataset_path and "megavul" in dataset_path.lower():
         _persist_registry()
 
     return training_summary()
@@ -310,18 +305,10 @@ def training_summary() -> TrainingResponse:
         selected_features=registry.selected_features,
         best_model=registry.best_model_name or "not trained",
         metrics=registry.metrics,
+        active_models=list(registry.models) if registry.is_trained else [],
         transformer_status=registry.transformer_status or _transformer_status(),
         augmentation_notes=registry.augmentation_notes,
-        evaluation=training_evaluation() if registry.is_trained else None,
     )
-
-
-def load_mega_vul_model() -> TrainingResponse:
-    """Load the bundled, full-corpus MegaVul model instead of demo-training data."""
-    _load_persisted_registry()
-    if not registry.is_trained or registry.dataset_size < 500:
-        raise ValueError("The saved MegaVul model artifact is unavailable or is a demo-sized model.")
-    return training_summary()
 
 
 def _load_saved_benchmark_summary() -> TrainingResponse | None:
@@ -343,22 +330,33 @@ def training_evaluation() -> ModelEvaluationResponse:
         total_errors=registry.evaluation_total_errors,
         included_cases=len(registry.evaluation_cases),
         errors_truncated=registry.evaluation_errors_truncated,
+        reconstructed=registry.reconstructed,
         cases=registry.evaluation_cases,
     )
 
 
-def predict_ml(code: str, language: str) -> dict[str, float | str] | None:
+def predict_ml(code: str, language: str) -> dict[str, Any] | None:
     if not registry.is_trained:
         _load_persisted_registry()
     if not registry.is_trained:
         return None
     X = np.array([_feature_vector(code, language)], dtype=float)
-    proba = registry.best_model.predict_proba(X)[0][1]
+    predictions = []
+    for name, model in registry.models.items():
+        score = round(float(model.predict_proba(X)[0][1]), 4)
+        predictions.append(dict(model=name, risk_score=score, risk_label="risky" if score >= 0.5 else "safe"))
+    for row in predictions:
+        if len(predictions) == 1:
+            row["weight"] = 1.0
+        else:
+            row["weight"] = 0.5 if row["model"] == registry.best_model_name else 0.5 / (len(predictions) - 1)
+    proba = round(sum(row["risk_score"] * row["weight"] for row in predictions), 4)
     return {
-        "model": registry.best_model_name or "trained model",
-        "risk_score": round(float(proba), 4),
+        "model": f"{len(predictions)}-model weighted average" if len(predictions) > 1 else predictions[0]["model"],
+        "predictions": predictions,
+        "risk_score": proba,
         "risk_label": "risky" if proba >= 0.5 else "safe",
-        "confidence": round(float(max(proba, 1 - proba)), 4),
+        "confidence": round(max(proba, 1 - proba), 4),
     }
 
 
@@ -427,6 +425,7 @@ def _persist_registry() -> None:
             "trained_at": registry.trained_at,
             "best_model_name": registry.best_model_name,
             "best_model": registry.best_model,
+            "models": registry.models,
             "selected_features": registry.selected_features,
             "metrics": [metric.model_dump() for metric in registry.metrics],
             "transformer_status": registry.transformer_status,
@@ -447,6 +446,28 @@ def _persist_registry() -> None:
         pass
 
 
+def _restore_evaluation() -> None:
+    path = MODEL_ARTIFACT_PATH.with_suffix(".evaluation.json")
+    if registry.evaluation_total_test_cases or not path.exists():
+        return
+    try:
+        data = json.loads(path.read_text(encoding="utf8"))
+        if data["sha256"] != hashlib.sha256(MODEL_ARTIFACT_PATH.read_bytes()).hexdigest():
+            return
+        cases = [EvaluationCase(**row) for row in data["cases"]]
+        total = int(data["test_size"])
+        errors = int(data["total_errors"])
+        if total != registry.test_size or not 0 <= errors <= total:
+            return
+    except (KeyError, OSError, ValueError, TypeError):
+        return
+    registry.evaluation_cases = cases
+    registry.evaluation_total_test_cases = total
+    registry.evaluation_total_errors = errors
+    registry.evaluation_errors_truncated = errors > sum(bool(row.error_type) for row in cases)
+    registry.reconstructed = True
+
+
 def _load_persisted_registry() -> None:
     if not MODEL_ARTIFACT_PATH.exists():
         return
@@ -456,10 +477,22 @@ def _load_persisted_registry() -> None:
         payload = joblib.load(MODEL_ARTIFACT_PATH)
         registry.trained_at = payload.get("trained_at")
         registry.best_model_name = payload.get("best_model_name")
-        registry.best_model = payload.get("best_model")
+        models = payload.get("models") or {}
+        sidecar = MODEL_ARTIFACT_PATH.with_suffix(".comparisons.joblib")
+        if not models and sidecar.exists():
+            try:
+                extra = joblib.load(sidecar)
+                if extra["sha256"] == hashlib.sha256(MODEL_ARTIFACT_PATH.read_bytes()).hexdigest():
+                    rows = {row["model"]: row for row in extra["metrics"]}
+                    payload["metrics"] = [rows.get(row["model"], row) for row in payload["metrics"]]
+                    models = extra["models"]
+            except Exception:
+                import logging
+                logging.exception("Could not restore comparison models")
+        registry.models = {**models, registry.best_model_name: payload["best_model"]}
         registry.selected_features = list(payload.get("selected_features") or [])
         registry.metrics = [ModelMetric(**metric) for metric in payload.get("metrics", [])]
-        registry.transformer_status = _transformer_status()
+        registry.transformer_status = dict(payload.get("transformer_status") or {})
         registry.background = payload.get("background")
         registry.dataset_size = int(payload.get("dataset_size") or 0)
         registry.train_size = int(payload.get("train_size") or 0)
@@ -471,6 +504,9 @@ def _load_persisted_registry() -> None:
         registry.evaluation_total_test_cases = int(payload.get("evaluation_total_test_cases") or 0)
         registry.evaluation_total_errors = int(payload.get("evaluation_total_errors") or 0)
         registry.evaluation_errors_truncated = bool(payload.get("evaluation_errors_truncated"))
+        registry.reconstructed = False
+        _restore_evaluation()
+        registry.best_model = payload["best_model"]
         if registry.background is not None:
             registry.lime_explainer = _build_lime_explainer(registry.background)
     except Exception:
@@ -480,54 +516,6 @@ def _load_persisted_registry() -> None:
 def _feature_vector(code: str, language: str) -> list[float]:
     features = extract_features(code, language).as_numeric_dict()
     return [float(features[name]) for name in FEATURE_NAMES]
-
-
-def _smote_resample_fallback(X: np.ndarray, y: np.ndarray, random_state: int) -> tuple[np.ndarray, np.ndarray]:
-    """SMOTE interpolation fallback for deployments without imbalanced-learn."""
-    from sklearn.neighbors import NearestNeighbors
-
-    counts = np.bincount(y.astype(int), minlength=2)
-    minority_label = int(np.argmin(counts))
-    majority_count = int(counts.max())
-    minority_X = X[y == minority_label]
-    required = majority_count - len(minority_X)
-    if required <= 0:
-        return X, y
-    if len(minority_X) < 2:
-        raise ValueError("at least two minority-class rows are required")
-
-    neighbor_count = min(6, len(minority_X))
-    neighbors = NearestNeighbors(n_neighbors=neighbor_count, n_jobs=-1).fit(minority_X)
-    neighbor_indices = neighbors.kneighbors(minority_X, return_distance=False)[:, 1:]
-    if neighbor_indices.shape[1] == 0:
-        raise ValueError("could not find minority-class neighbors")
-
-    rng = np.random.default_rng(random_state)
-    base_indices = rng.integers(0, len(minority_X), size=required)
-    neighbor_choices = rng.integers(0, neighbor_indices.shape[1], size=required)
-    partner_indices = neighbor_indices[base_indices, neighbor_choices]
-    alphas = rng.random((required, 1))
-    synthetic_X = minority_X[base_indices] + alphas * (minority_X[partner_indices] - minority_X[base_indices])
-    synthetic_y = np.full(required, minority_label, dtype=y.dtype)
-    return np.vstack((X, synthetic_X)), np.concatenate((y, synthetic_y))
-
-
-def _redact_evaluation_snippet(code: str) -> str:
-    """Remove common credential values and contact details before storing code examples."""
-    code = re.sub(
-        r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----.*?-----END (?:RSA |EC |OPENSSH )?PRIVATE KEY-----",
-        "[REDACTED PRIVATE KEY]",
-        code,
-        flags=re.DOTALL,
-    )
-    code = re.sub(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", "[REDACTED EMAIL]", code)
-    code = re.sub(
-        r"(?i)\b(api[_-]?key|secret|client[_-]?secret|access[_-]?token|password|passwd)\b(\s*[:=]\s*)(['\"]?)([^'\"\s,;)}]+)",
-        r"\1\2\3[REDACTED]",
-        code,
-    )
-    code = re.sub(r"\b(?:gh[pousr]_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|AIza[A-Za-z0-9_-]{30,})\b", "[REDACTED TOKEN]", code)
-    return code
 
 
 def _metric_row(name: str, model: Any, X_test: np.ndarray, y_test: np.ndarray) -> ModelMetric:
@@ -631,10 +619,15 @@ def _codebert_status_metric() -> ModelMetric:
 
 
 def _transformer_status() -> dict[str, str]:
+    try:
+        import torch  # noqa: F401
+        import transformers  # noqa: F401
+    except Exception as exc:
+        return {"codebert": f"package unavailable: {exc}"}
     return {
         "codebert": (
-            "CodeBERT is not trained in this deployment. The active MegaVul model is the bundled "
-            "scikit-learn Gradient Boosting model; transformer weights and fine-tuning are not configured."
+            "transformers and torch installed; pretrained CodeBERT weights are not bundled locally. "
+            "Place/download microsoft/codebert-base weights to enable transformer fine-tuning."
         )
     }
 

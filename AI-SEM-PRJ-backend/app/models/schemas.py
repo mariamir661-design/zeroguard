@@ -23,6 +23,8 @@ class FeatureValue(BaseModel):
 
 
 class ExplanationItem(BaseModel):
+    title: str | None = None
+    line: int | None = None
     feature: str
     contribution: float
     severity: Literal["low", "medium", "high", "critical"]
@@ -94,6 +96,20 @@ class ModelMetric(BaseModel):
     status: str = "trained"
 
 
+class TrainingResponse(BaseModel):
+    active_models: list[str] = Field(default_factory=list)
+    trained_at: str
+    summary_source: str = "trained_run"
+    dataset_size: int
+    train_size: int
+    test_size: int
+    selected_features: list[str]
+    best_model: str
+    metrics: list[ModelMetric]
+    transformer_status: dict[str, str]
+    augmentation_notes: list[str] = Field(default_factory=list)
+
+
 class EvaluationCase(BaseModel):
     case_id: str
     language: str
@@ -105,6 +121,7 @@ class EvaluationCase(BaseModel):
 
 
 class ModelEvaluationResponse(BaseModel):
+    reconstructed: bool = False
     trained: bool
     model: str
     total_test_cases: int
@@ -112,20 +129,6 @@ class ModelEvaluationResponse(BaseModel):
     included_cases: int
     errors_truncated: bool = False
     cases: list[EvaluationCase] = Field(default_factory=list)
-
-
-class TrainingResponse(BaseModel):
-    trained_at: str
-    summary_source: str = "trained_run"
-    dataset_size: int
-    train_size: int
-    test_size: int
-    selected_features: list[str]
-    best_model: str
-    metrics: list[ModelMetric]
-    transformer_status: dict[str, str]
-    augmentation_notes: list[str] = Field(default_factory=list)
-    evaluation: ModelEvaluationResponse | None = None
 
 
 class XAIResponse(BaseModel):
@@ -209,7 +212,6 @@ class InsightAlert(BaseModel):
 
 class InsightsResponse(BaseModel):
     total_scans: int
-    daily_scans: int
     risky_count: int
     safe_count: int
     average_risk_score: float
