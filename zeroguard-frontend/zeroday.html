@@ -307,14 +307,14 @@ void processInput(char *input) {
             <h2>Held-Out Evaluation Cases</h2>
             <button class="btn-ghost" id="export-evaluation-btn" disabled>Export CSV</button>
           </div>
-          <p class="model-evaluation-note" id="evaluation-summary" role="status">Train a model to inspect real held-out predictions.</p>
+          <p class="model-evaluation-note" id="evaluation-summary" role="status">Loading held-out predictions from the saved MegaVul run.</p>
           <div class="model-evaluation-scroll">
             <table class="model-evaluation-table">
               <thead>
                 <tr><th>Case</th><th>Language</th><th>Expected</th><th>Predicted</th><th>Risk probability</th><th>Error</th><th>Code sample</th></tr>
               </thead>
               <tbody id="evaluation-cases-body">
-                <tr><td colspan="7">Train a model to load held-out evaluation cases.</td></tr>
+                <tr><td colspan="7">Loading evaluation examples from the saved MegaVul model.</td></tr>
               </tbody>
             </table>
           </div>

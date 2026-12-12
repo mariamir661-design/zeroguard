@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -150,12 +151,16 @@ def train_models(
             neighbors = max(1, min(5, np.bincount(y_train).min() - 1))
             before = len(X_train)
             X_train, y_train = SMOTE(random_state=random_state, k_neighbors=neighbors).fit_resample(X_train, y_train)
-            if len(X_train) == before:
-                augmentation_notes.append(f"SMOTE checked class balance; training rows stayed at {len(X_train)} because classes were already balanced.")
-            else:
-                augmentation_notes.append(f"SMOTE balancing changed training rows from {before} to {len(X_train)}.")
+            augmentation_notes.append(f"SMOTE balancing changed training rows from {before:,} to {len(X_train):,}.")
         except Exception:
-            augmentation_notes.append("SMOTE balancing was requested but could not be applied.")
+            before = len(X_train)
+            try:
+                X_train, y_train = _smote_resample_fallback(X_train, y_train, random_state)
+                augmentation_notes.append(
+                    f"SMOTE balancing used the scikit-learn fallback and changed training rows from {before:,} to {len(X_train):,}."
+                )
+            except Exception as exc:
+                augmentation_notes.append(f"SMOTE balancing could not be applied: {type(exc).__name__}: {exc}")
     if use_gan_augmentation and len(set(y_train)) == 2:
         before = len(X_train)
         X_train, y_train, gan_note = _feature_space_gan_augment(X_train, y_train, random_state=random_state)
@@ -252,7 +257,7 @@ def train_models(
         error_type = None
         if true_label != predicted_label:
             error_type = "FN" if true_label == "risky" else "FP"
-        snippet = text_test[index]
+        snippet = _redact_evaluation_snippet(text_test[index])
         if len(snippet) > 4000:
             snippet = snippet[:4000] + "... [truncated]"
         evaluation_cases.append(
@@ -454,7 +459,7 @@ def _load_persisted_registry() -> None:
         registry.best_model = payload.get("best_model")
         registry.selected_features = list(payload.get("selected_features") or [])
         registry.metrics = [ModelMetric(**metric) for metric in payload.get("metrics", [])]
-        registry.transformer_status = dict(payload.get("transformer_status") or {})
+        registry.transformer_status = _transformer_status()
         registry.background = payload.get("background")
         registry.dataset_size = int(payload.get("dataset_size") or 0)
         registry.train_size = int(payload.get("train_size") or 0)
@@ -475,6 +480,54 @@ def _load_persisted_registry() -> None:
 def _feature_vector(code: str, language: str) -> list[float]:
     features = extract_features(code, language).as_numeric_dict()
     return [float(features[name]) for name in FEATURE_NAMES]
+
+
+def _smote_resample_fallback(X: np.ndarray, y: np.ndarray, random_state: int) -> tuple[np.ndarray, np.ndarray]:
+    """SMOTE interpolation fallback for deployments without imbalanced-learn."""
+    from sklearn.neighbors import NearestNeighbors
+
+    counts = np.bincount(y.astype(int), minlength=2)
+    minority_label = int(np.argmin(counts))
+    majority_count = int(counts.max())
+    minority_X = X[y == minority_label]
+    required = majority_count - len(minority_X)
+    if required <= 0:
+        return X, y
+    if len(minority_X) < 2:
+        raise ValueError("at least two minority-class rows are required")
+
+    neighbor_count = min(6, len(minority_X))
+    neighbors = NearestNeighbors(n_neighbors=neighbor_count, n_jobs=-1).fit(minority_X)
+    neighbor_indices = neighbors.kneighbors(minority_X, return_distance=False)[:, 1:]
+    if neighbor_indices.shape[1] == 0:
+        raise ValueError("could not find minority-class neighbors")
+
+    rng = np.random.default_rng(random_state)
+    base_indices = rng.integers(0, len(minority_X), size=required)
+    neighbor_choices = rng.integers(0, neighbor_indices.shape[1], size=required)
+    partner_indices = neighbor_indices[base_indices, neighbor_choices]
+    alphas = rng.random((required, 1))
+    synthetic_X = minority_X[base_indices] + alphas * (minority_X[partner_indices] - minority_X[base_indices])
+    synthetic_y = np.full(required, minority_label, dtype=y.dtype)
+    return np.vstack((X, synthetic_X)), np.concatenate((y, synthetic_y))
+
+
+def _redact_evaluation_snippet(code: str) -> str:
+    """Remove common credential values and contact details before storing code examples."""
+    code = re.sub(
+        r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----.*?-----END (?:RSA |EC |OPENSSH )?PRIVATE KEY-----",
+        "[REDACTED PRIVATE KEY]",
+        code,
+        flags=re.DOTALL,
+    )
+    code = re.sub(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", "[REDACTED EMAIL]", code)
+    code = re.sub(
+        r"(?i)\b(api[_-]?key|secret|client[_-]?secret|access[_-]?token|password|passwd)\b(\s*[:=]\s*)(['\"]?)([^'\"\s,;)}]+)",
+        r"\1\2\3[REDACTED]",
+        code,
+    )
+    code = re.sub(r"\b(?:gh[pousr]_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|AIza[A-Za-z0-9_-]{30,})\b", "[REDACTED TOKEN]", code)
+    return code
 
 
 def _metric_row(name: str, model: Any, X_test: np.ndarray, y_test: np.ndarray) -> ModelMetric:
@@ -578,15 +631,10 @@ def _codebert_status_metric() -> ModelMetric:
 
 
 def _transformer_status() -> dict[str, str]:
-    try:
-        import torch  # noqa: F401
-        import transformers  # noqa: F401
-    except Exception as exc:
-        return {"codebert": f"package unavailable: {exc}"}
     return {
         "codebert": (
-            "transformers and torch installed; pretrained CodeBERT weights are not bundled locally. "
-            "Place/download microsoft/codebert-base weights to enable transformer fine-tuning."
+            "CodeBERT is not trained in this deployment. The active MegaVul model is the bundled "
+            "scikit-learn Gradient Boosting model; transformer weights and fine-tuning are not configured."
         )
     }
 
