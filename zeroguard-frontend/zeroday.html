@@ -301,6 +301,24 @@ void processInput(char *input) {
             <div class="model-summary" id="augmentation-summary"></div>
           </div>
         </div>
+        <div class="card model-evaluation-card">
+          <div class="card-header">
+            <span class="card-icon">QA</span>
+            <h2>Held-Out Evaluation Cases</h2>
+            <button class="btn-ghost" id="export-evaluation-btn" disabled>Export CSV</button>
+          </div>
+          <p class="model-evaluation-note" id="evaluation-summary" role="status">Train a model to inspect real held-out predictions.</p>
+          <div class="model-evaluation-scroll">
+            <table class="model-evaluation-table">
+              <thead>
+                <tr><th>Case</th><th>Language</th><th>Expected</th><th>Predicted</th><th>Risk probability</th><th>Error</th><th>Code sample</th></tr>
+              </thead>
+              <tbody id="evaluation-cases-body">
+                <tr><td colspan="7">Train a model to load held-out evaluation cases.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
       </div>
 
       <!-- ALERTS PAGE -->

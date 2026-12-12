@@ -13,6 +13,7 @@ from app.models.schemas import (
     HealthResponse,
     InsightsResponse,
     LLMRemediationResponse,
+    ModelEvaluationResponse,
     MetadataRequest,
     MetadataResponse,
     ModelInfoResponse,
@@ -26,7 +27,13 @@ from app.services.analyzer import VulnerabilityAnalyzer
 from app.services.dataset_ingestion import ingest_dataset
 from app.services.metadata import extract_repo_metadata
 from app.services.history import scan_history
-from app.services.ml_pipeline import explain_xai, registry, train_models, training_summary
+from app.services.ml_pipeline import (
+    explain_xai,
+    registry,
+    train_models,
+    training_evaluation,
+    training_summary,
+)
 from app.services.predictor import RiskPredictor
 
 router = APIRouter()
@@ -92,6 +99,11 @@ def train_ml(request: TrainingRequest) -> TrainingResponse:
 @router.get("/ml/experiments", response_model=TrainingResponse)
 def experiments() -> TrainingResponse:
     return training_summary()
+
+
+@router.get("/ml/evaluation", response_model=ModelEvaluationResponse)
+def ml_evaluation() -> ModelEvaluationResponse:
+    return training_evaluation()
 
 
 @router.post("/xai/explain", response_model=XAIResponse)

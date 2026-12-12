@@ -7,7 +7,14 @@ from typing import Any
 
 import numpy as np
 
-from app.models.schemas import CodeAnalysisRequest, ModelMetric, TrainingResponse, XAIResponse
+from app.models.schemas import (
+    CodeAnalysisRequest,
+    EvaluationCase,
+    ModelEvaluationResponse,
+    ModelMetric,
+    TrainingResponse,
+    XAIResponse,
+)
 from app.services.dataset_ingestion import load_dataset_records
 from app.services.features import extract_features
 
@@ -52,6 +59,10 @@ class MLRegistry:
     train_size: int = 0
     test_size: int = 0
     augmentation_notes: list[str] = field(default_factory=list)
+    evaluation_cases: list[EvaluationCase] = field(default_factory=list)
+    evaluation_total_test_cases: int = 0
+    evaluation_total_errors: int = 0
+    evaluation_errors_truncated: bool = False
 
     @property
     def is_trained(self) -> bool:
@@ -100,6 +111,7 @@ def train_models(
     X = np.array([_feature_vector(item["code"], item["language"]) for item in samples], dtype=float)
     y = np.array([item["label"] for item in samples], dtype=int)
     texts = [item["code"] for item in samples]
+    languages = [item["language"] for item in samples]
 
     class_counts = np.bincount(y, minlength=2)
     if len(np.unique(y)) != 2 or int(class_counts.min()) < 2:
@@ -110,10 +122,11 @@ def train_models(
     if len(samples) - test_count < class_count:
         raise ValueError("The dataset is too small to split into stratified training and test sets.")
 
-    X_train, X_test, y_train, y_test, text_train, text_test = train_test_split(
+    X_train, X_test, y_train, y_test, text_train, text_test, _, language_test = train_test_split(
         X,
         y,
         texts,
+        languages,
         test_size=test_count,
         random_state=random_state,
         stratify=y,
@@ -217,10 +230,39 @@ def train_models(
     trained_metrics = [metric for metric in metrics if metric.status == "trained"]
     best_metric = max(trained_metrics, key=lambda row: row.f1_score)
     selected_features = _selected_feature_names(selector_for_names)
+    best_model = trained[best_metric.model]
+    test_probabilities = best_model.predict_proba(X_test)[:, 1]
+    test_predictions = (test_probabilities >= 0.5).astype(int)
+    error_indices = np.flatnonzero(test_predictions != y_test)
+    correct_indices = np.flatnonzero(test_predictions == y_test)
+    max_error_cases = 200
+    selected_case_indices = [int(index) for index in error_indices[:max_error_cases]]
+    selected_case_indices.extend(int(index) for index in correct_indices[:10])
+    evaluation_cases: list[EvaluationCase] = []
+    for index in selected_case_indices:
+        true_label = "risky" if int(y_test[index]) == 1 else "safe"
+        predicted_label = "risky" if int(test_predictions[index]) == 1 else "safe"
+        error_type = None
+        if true_label != predicted_label:
+            error_type = "FN" if true_label == "risky" else "FP"
+        snippet = text_test[index]
+        if len(snippet) > 4000:
+            snippet = snippet[:4000] + "... [truncated]"
+        evaluation_cases.append(
+            EvaluationCase(
+                case_id=f"EVAL-{index + 1:05d}",
+                language=language_test[index],
+                true_label=true_label,
+                predicted_label=predicted_label,
+                predicted_probability=round(float(test_probabilities[index]), 4),
+                error_type=error_type,
+                code_snippet=snippet,
+            )
+        )
 
     registry.trained_at = datetime.now(timezone.utc).isoformat()
     registry.best_model_name = best_metric.model
-    registry.best_model = trained.get(best_metric.model)
+    registry.best_model = best_model
     registry.selected_features = selected_features
     registry.metrics = metrics
     registry.transformer_status = _transformer_status()
@@ -230,6 +272,10 @@ def train_models(
     registry.train_size = len(X_train)
     registry.test_size = len(X_test)
     registry.augmentation_notes = augmentation_notes
+    registry.evaluation_cases = evaluation_cases
+    registry.evaluation_total_test_cases = int(len(y_test))
+    registry.evaluation_total_errors = int(len(error_indices))
+    registry.evaluation_errors_truncated = len(error_indices) > max_error_cases
     if dataset_path and "megavul" in dataset_path.lower():
         _persist_registry()
 
@@ -249,6 +295,20 @@ def training_summary() -> TrainingResponse:
         metrics=registry.metrics,
         transformer_status=registry.transformer_status or _transformer_status(),
         augmentation_notes=registry.augmentation_notes,
+    )
+
+
+def training_evaluation() -> ModelEvaluationResponse:
+    if not registry.is_trained:
+        _load_persisted_registry()
+    return ModelEvaluationResponse(
+        trained=registry.is_trained,
+        model=registry.best_model_name or "not trained",
+        total_test_cases=registry.evaluation_total_test_cases,
+        total_errors=registry.evaluation_total_errors,
+        included_cases=len(registry.evaluation_cases),
+        errors_truncated=registry.evaluation_errors_truncated,
+        cases=registry.evaluation_cases,
     )
 
 
@@ -340,6 +400,10 @@ def _persist_registry() -> None:
             "train_size": registry.train_size,
             "test_size": registry.test_size,
             "augmentation_notes": registry.augmentation_notes,
+            "evaluation_cases": [case.model_dump() for case in registry.evaluation_cases],
+            "evaluation_total_test_cases": registry.evaluation_total_test_cases,
+            "evaluation_total_errors": registry.evaluation_total_errors,
+            "evaluation_errors_truncated": registry.evaluation_errors_truncated,
         }
         joblib.dump(payload, MODEL_ARTIFACT_PATH)
         TRAINING_SUMMARY_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -366,6 +430,12 @@ def _load_persisted_registry() -> None:
         registry.train_size = int(payload.get("train_size") or 0)
         registry.test_size = int(payload.get("test_size") or 0)
         registry.augmentation_notes = list(payload.get("augmentation_notes") or [])
+        registry.evaluation_cases = [
+            EvaluationCase(**case) for case in payload.get("evaluation_cases", [])
+        ]
+        registry.evaluation_total_test_cases = int(payload.get("evaluation_total_test_cases") or 0)
+        registry.evaluation_total_errors = int(payload.get("evaluation_total_errors") or 0)
+        registry.evaluation_errors_truncated = bool(payload.get("evaluation_errors_truncated"))
         if registry.background is not None:
             registry.lime_explainer = _build_lime_explainer(registry.background)
     except Exception:

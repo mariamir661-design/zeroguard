@@ -616,6 +616,7 @@ let timelineChart = null;
 let typesChart = null;
 let modelAccuracyChart = null;
 let modelPrecisionRecallChart = null;
+let modelEvaluation = null;
 
 function initInsights() {
   animatePerformanceBars();
@@ -623,6 +624,8 @@ function initInsights() {
 
 function initModelLab() {
   const trainBtn = document.getElementById("train-gan-btn");
+  const exportBtn = document.getElementById("export-evaluation-btn");
+  if (exportBtn) exportBtn.addEventListener("click", exportModelEvaluationCsv);
   if (!trainBtn) return;
   trainBtn.addEventListener("click", async () => {
     trainBtn.disabled = true;
@@ -639,15 +642,27 @@ function initModelLab() {
           random_state: 42,
         }),
       });
-      if (!response.ok) throw new Error(`Training returned ${response.status}`);
+      if (!response.ok) {
+        let detail = `Training returned ${response.status}`;
+        try {
+          const errorBody = await response.json();
+          if (errorBody.detail) detail = errorBody.detail;
+        } catch (error) {
+          // Keep the HTTP status message when the backend did not return JSON.
+        }
+        throw new Error(detail);
+      }
       const data = await response.json();
       const trained = (data.metrics || []).filter((item) => item.status === "trained");
       renderModelAccuracyChart(trained);
       renderModelPrecisionRecallChart(trained);
       renderModelSummary(data, trained);
       renderAugmentationSummary(data);
+      await refreshModelEvaluation();
       trainBtn.textContent = "MegaVul Training Complete";
     } catch (error) {
+      const summary = document.getElementById("model-summary");
+      if (summary) summary.textContent = `Training failed: ${error.message}`;
       trainBtn.textContent = "Training Failed";
     } finally {
       setTimeout(() => {
@@ -877,10 +892,74 @@ async function refreshModelLab() {
     renderModelPrecisionRecallChart(trained);
     renderModelSummary(data, trained);
     renderAugmentationSummary(data);
+    await refreshModelEvaluation();
   } catch (error) {
     const summary = document.getElementById("model-summary");
     if (summary) summary.innerHTML = `<div class="model-note">Model metrics are unavailable. Start the backend and train the models first.</div>`;
   }
+}
+
+async function refreshModelEvaluation() {
+  const summary = document.getElementById("evaluation-summary");
+  const tbody = document.getElementById("evaluation-cases-body");
+  const exportBtn = document.getElementById("export-evaluation-btn");
+  if (!summary || !tbody) return;
+  try {
+    const response = await fetch(`${API_BASE_URL}/ml/evaluation`);
+    if (!response.ok) throw new Error(`Evaluation cases returned ${response.status}`);
+    modelEvaluation = await response.json();
+    const cases = modelEvaluation.cases || [];
+    summary.textContent = modelEvaluation.trained
+      ? `${modelEvaluation.model}: ${modelEvaluation.total_errors} actual errors across ${modelEvaluation.total_test_cases.toLocaleString()} held-out cases. Showing ${cases.length} error and reference cases${modelEvaluation.errors_truncated ? "; error list capped at 200" : ""}.`
+      : "No trained model or held-out evaluation cases are available yet.";
+    tbody.replaceChildren();
+    if (!cases.length) {
+      const row = document.createElement("tr");
+      const cell = document.createElement("td");
+      cell.colSpan = 7;
+      cell.textContent = "No evaluation records are available. Train the Model Lab to generate cases.";
+      row.append(cell);
+      tbody.append(row);
+    } else {
+      for (const item of cases) {
+        const row = document.createElement("tr");
+        const values = [item.case_id, item.language, item.true_label, item.predicted_label,
+          `${(Number(item.predicted_probability || 0) * 100).toFixed(1)}%`, item.error_type || "—"];
+        for (const value of values) {
+          const cell = document.createElement("td");
+          cell.textContent = value;
+          if (value === "FN" || value === "FP") cell.className = "evaluation-error";
+          row.append(cell);
+        }
+        const codeCell = document.createElement("td");
+        const code = document.createElement("code");
+        code.textContent = item.code_snippet || "";
+        codeCell.append(code);
+        row.append(codeCell);
+        tbody.append(row);
+      }
+    }
+    if (exportBtn) exportBtn.disabled = !cases.length;
+  } catch (error) {
+    modelEvaluation = null;
+    summary.textContent = "Held-out evaluation cases are unavailable. Train a model first, then refresh Model Lab.";
+    tbody.replaceChildren();
+    if (exportBtn) exportBtn.disabled = true;
+  }
+}
+
+function exportModelEvaluationCsv() {
+  const cases = modelEvaluation?.cases || [];
+  if (!cases.length) return;
+  const headers = ["case_id", "language", "true_label", "predicted_label", "predicted_probability", "error_type", "code_snippet"];
+  const csvCell = (value) => `"${String(value ?? "").replace(/"/g, '""')}"`;
+  const rows = [headers, ...cases.map((item) => headers.map((key) => item[key] ?? ""))];
+  const blob = new Blob([rows.map((row) => row.map(csvCell).join(",")).join("\r\n")], { type: "text/csv;charset=utf-8" });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = "zeroguard-heldout-evaluation.csv";
+  link.click();
+  URL.revokeObjectURL(link.href);
 }
 
 function renderModelAccuracyChart(metrics = []) {

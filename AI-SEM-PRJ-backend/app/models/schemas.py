@@ -106,6 +106,26 @@ class TrainingResponse(BaseModel):
     augmentation_notes: list[str] = Field(default_factory=list)
 
 
+class EvaluationCase(BaseModel):
+    case_id: str
+    language: str
+    true_label: str
+    predicted_label: str
+    predicted_probability: float
+    error_type: str | None = None
+    code_snippet: str
+
+
+class ModelEvaluationResponse(BaseModel):
+    trained: bool
+    model: str
+    total_test_cases: int
+    total_errors: int
+    included_cases: int
+    errors_truncated: bool = False
+    cases: list[EvaluationCase] = Field(default_factory=list)
+
+
 class XAIResponse(BaseModel):
     model: str
     selected_features: list[str]
