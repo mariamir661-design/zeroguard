@@ -18,7 +18,7 @@ The implementation is intentionally demo-friendly: it runs offline using explain
 - Transformer stack support through PyTorch and HuggingFace Transformers
 - Remediation text and safer code patch templates
 - Batch analysis endpoint
-- MongoDB-backed scan persistence with in-memory fallback
+- In-memory scan history for the current backend process
 - Health and model-info endpoints
 - Pytest test suite
 
@@ -49,23 +49,11 @@ python -m http.server 5500 --directory zeroguard-frontend
 
 Then open `http://127.0.0.1:5500/zeroday.html`. The frontend defaults to the local API above. For another deployment, define `window.ZEROGUARD_API_BASE_URL` before `zeroday.js` loads, including the `/api/v1` path.
 
-Scan history uses MongoDB when `MONGODB_URI` is configured. The Model Lab header counts scans for the current day in Asia/Karachi time. For Vercel deployments, add `MONGODB_URI` to the backend project's Environment Variables and redeploy; without a reachable MongoDB database, the API falls back to temporary in-memory history that may reset between serverless requests.
+The Model Lab header counts successful scans for the current day in Asia/Karachi time using this browser's local storage. That count survives page refreshes in the same browser, but it is not shared across devices and is cleared if browser storage is removed. Backend scan history is temporary and may reset between serverless requests.
 
 Model training uses labeled examples from `data/datasets/normalized_dataset.jsonl` by default. Training will return a clear error if the file is missing, has invalid labels, or does not include enough examples from both classes; it no longer silently substitutes generated demo examples. Metrics from datasets with fewer than 500 examples are marked as demonstration-only in the response.
 
-## MongoDB Persistence
-
-ZeroGuard stores scan history in MongoDB when MongoDB is running. If MongoDB is not reachable, the backend falls back to temporary in-memory history so demos still work.
-
-Default MongoDB settings:
-
-```text
-MONGODB_URI=mongodb://localhost:27017
-MONGODB_DATABASE=zeroguard
-MONGODB_SCAN_COLLECTION=scans
-```
-
-The `/api/v1/storage` endpoint reports whether MongoDB is connected. Scan data is saved in the `zeroguard.scans` collection and powers Dashboard counters, Insights, Alerts, and recent report data.
+The `/api/v1/storage` endpoint reports that the backend uses temporary in-memory storage (`persistent: false`).
 
 ## Flask Compatibility
 

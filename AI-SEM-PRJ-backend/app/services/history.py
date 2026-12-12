@@ -1,11 +1,9 @@
 from __future__ import annotations
 
 from collections import Counter, deque
-from datetime import datetime, timedelta, timezone
-from typing import Any
+from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
-from app.core.config import get_settings
 from app.models.schemas import AnalysisResponse, InsightAlert, InsightsResponse
 
 
@@ -13,9 +11,6 @@ class ScanHistory:
     def __init__(self, max_items: int = 500) -> None:
         self._items: deque[dict] = deque(maxlen=max_items)
         self.max_items = max_items
-        self._collection: Any | None = None
-        self._mongo_checked = False
-        self._mongo_error: str | None = None
 
     def record(self, result: AnalysisResponse) -> None:
         top_issue = result.explanations[0].feature if result.explanations else "none"
@@ -36,13 +31,6 @@ class ScanHistory:
             "scanned_at": datetime.now(timezone.utc).isoformat(),
         }
         self._items.append(item)
-        collection = self._mongo_collection()
-        if collection is not None:
-            try:
-                collection.insert_one(item.copy())
-            except Exception as exc:
-                self._collection = None
-                self._mongo_error = type(exc).__name__
 
     def insights(self) -> InsightsResponse:
         items = self._load_items()
@@ -85,19 +73,6 @@ class ScanHistory:
     def _daily_scan_count(self, items: list[dict]) -> int:
         local_tz = ZoneInfo("Asia/Karachi")
         today = datetime.now(local_tz).date()
-        start_local = datetime.combine(today, datetime.min.time(), tzinfo=local_tz)
-        end_local = start_local + timedelta(days=1)
-        start_utc = start_local.astimezone(timezone.utc).isoformat()
-        end_utc = end_local.astimezone(timezone.utc).isoformat()
-
-        collection = self._mongo_collection()
-        if collection is not None:
-            try:
-                return int(collection.count_documents({"scanned_at": {"$gte": start_utc, "$lt": end_utc}}))
-            except Exception as exc:
-                self._collection = None
-                self._mongo_error = type(exc).__name__
-
         return sum(
             1
             for item in items
@@ -128,70 +103,14 @@ class ScanHistory:
             for label in labels
         ]
 
-    def storage_status(self) -> dict[str, str | bool | None]:
-        collection = self._mongo_collection()
-        settings = get_settings()
-        return {
-            "mongo_enabled": bool(settings.mongodb_uri),
-            "mongo_connected": collection is not None,
-            "mongo_error": self._mongo_error,
-            "database": settings.mongodb_database,
-            "collection": settings.mongodb_scan_collection,
-            "fallback": "memory",
-        }
+    def storage_status(self) -> dict[str, str | bool]:
+        return {"storage": "memory", "persistent": False}
 
     def latest_scan(self) -> dict | None:
-        collection = self._mongo_collection()
-        if collection is not None:
-            try:
-                return collection.find_one({}, {"_id": 0}, sort=[("scanned_at", -1)])
-            except Exception as exc:
-                self._collection = None
-                self._mongo_error = type(exc).__name__
         return self._items[-1] if self._items else None
 
     def _load_items(self) -> list[dict]:
-        collection = self._mongo_collection()
-        if collection is None:
-            return list(self._items)
-
-        try:
-            docs = list(
-                collection.find({}, {"_id": 0})
-                .sort("scanned_at", -1)
-                .limit(self.max_items)
-            )
-            return list(reversed(docs))
-        except Exception as exc:
-            self._collection = None
-            self._mongo_error = type(exc).__name__
-            return list(self._items)
-
-    def _mongo_collection(self) -> Any | None:
-        if self._mongo_checked:
-            return self._collection
-
-        self._mongo_checked = True
-        settings = get_settings()
-        if not settings.mongodb_uri:
-            return None
-
-        try:
-            from pymongo import MongoClient
-
-            client = MongoClient(settings.mongodb_uri, serverSelectionTimeoutMS=settings.mongodb_timeout_ms)
-            client.admin.command("ping")
-            collection = client[settings.mongodb_database][settings.mongodb_scan_collection]
-            collection.create_index("scanned_at")
-            collection.create_index("severity")
-            collection.create_index("risk_label")
-            self._collection = collection
-        except Exception as exc:
-            self._collection = None
-            self._mongo_error = type(exc).__name__
-        else:
-            self._mongo_error = None
-        return self._collection
+        return list(self._items)
 
 
 scan_history = ScanHistory()

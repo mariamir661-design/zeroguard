@@ -60,13 +60,45 @@ function initApp() {
   const d = document.getElementById("report-date");
   if (d) d.textContent = new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
  
+  updateScanCounter();
   refreshInsights({ force: true });
 }
 
-function updateScanCounter(data) {
+const DAILY_SCAN_STORAGE_KEY = "zeroguard:daily-scans";
+
+function getLocalScanDate() {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Karachi",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+}
+
+function getLocalDailyScanCount() {
+  try {
+    const stored = JSON.parse(localStorage.getItem(DAILY_SCAN_STORAGE_KEY) || "null");
+    return stored?.date === getLocalScanDate() ? Math.max(0, Number(stored.count) || 0) : 0;
+  } catch (error) {
+    return 0;
+  }
+}
+
+function recordLocalDailyScan() {
+  try {
+    const date = getLocalScanDate();
+    const count = getLocalDailyScanCount() + 1;
+    localStorage.setItem(DAILY_SCAN_STORAGE_KEY, JSON.stringify({ date, count }));
+    updateScanCounter();
+  } catch (error) {
+    // Keep successful analysis working if browser storage is disabled.
+  }
+}
+
+function updateScanCounter() {
   const el = document.getElementById("scan-count");
   if (!el) return;
-  el.textContent = Number(data?.daily_scans ?? data?.total_scans ?? 0).toLocaleString();
+  el.textContent = getLocalDailyScanCount().toLocaleString();
 }
 
 function updateHistoryRiskStatus(data = {}) {
@@ -309,6 +341,7 @@ async function runBackendAnalysis(code, terminal) {
     }
 
     const result = await response.json();
+    recordLocalDailyScan();
     latestAnalysis = result;
     latestCode = code;
     const elapsedSeconds = ((performance.now() - startedAt) / 1000).toFixed(2);
@@ -692,7 +725,6 @@ async function refreshInsights(options = {}) {
     if (!response.ok) throw new Error(`Insights API returned ${response.status}`);
     const data = await response.json();
     lastInsightsRefresh = Date.now();
-    updateScanCounter(data);
     updateHistoryRiskStatus(data);
     renderTimelineChart(data.timeline || []);
     renderTypesChart(data.issue_type_counts || {});
@@ -701,7 +733,6 @@ async function refreshInsights(options = {}) {
     renderRealtimeInsightLists(data);
     renderRealtimeAlerts(data.recent_alerts || []);
   } catch (error) {
-    updateScanCounter({ total_scans: 0 });
     updateHistoryRiskStatus();
   } finally {
     insightsRefreshInFlight = null;
