@@ -296,8 +296,9 @@ void processInput(char *input) {
           <div class="card metrics-card">
             <div class="card-header"><span class="card-icon">◎</span><h2>Training Summary</h2></div>
             <div class="card-actions" style="padding: 0 20px 8px">
-              <button class="btn-ghost" id="train-gan-btn">Train MegaVul Models</button>
+              <button class="btn-ghost" id="train-gan-btn">Load MegaVul Model</button>
             </div>
+            <p class="model-evaluation-note" style="padding: 0 20px 8px">Loads the bundled MegaVul-trained weights. Retraining requires the 423 MB source dataset, which is not included in the Vercel deployment.</p>
             <div class="model-summary" id="model-summary"></div>
           </div>
           <div class="card metrics-card">

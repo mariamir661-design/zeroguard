@@ -656,21 +656,13 @@ function initModelLab() {
   if (!trainBtn) return;
   trainBtn.addEventListener("click", async () => {
     trainBtn.disabled = true;
-    trainBtn.textContent = "Training...";
+    trainBtn.textContent = "Loading MegaVul Model...";
     try {
-      const response = await fetch(`${API_BASE_URL}/ml/train`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          include_bilstm: false,
-          dataset_path: "data/datasets/megavul_full_normalized.jsonl",
-          use_smote: true,
-          use_gan_augmentation: false,
-          random_state: 42,
-        }),
-      });
+      // Vercel serves the bundled full MegaVul-trained weights, but does not
+      // bundle the 423 MB source JSONL required to retrain them on each click.
+      const response = await fetch(`${API_BASE_URL}/ml/experiments`, { cache: "no-store" });
       if (!response.ok) {
-        let detail = `Training returned ${response.status}`;
+        let detail = `Model load returned ${response.status}`;
         try {
           const errorBody = await response.json();
           if (errorBody.detail) detail = errorBody.detail;
@@ -681,21 +673,24 @@ function initModelLab() {
       }
       const data = await response.json();
       const trained = (data.metrics || []).filter((item) => item.status === "trained");
+      if (!(data.active_models || []).length || !trained.length) {
+        throw new Error("No bundled MegaVul model weights are available in this deployment.");
+      }
       renderModelAccuracyChart(trained);
       renderModelPrecisionRecallChart(trained);
       renderModelSummary(data, trained);
-    updatePerformanceMetrics(data);
+      updatePerformanceMetrics(data);
       renderAugmentationSummary(data);
       await refreshModelEvaluation();
-      trainBtn.textContent = "MegaVul Training Complete";
+      trainBtn.textContent = "MegaVul Model Loaded";
     } catch (error) {
       const summary = document.getElementById("model-summary");
-      if (summary) summary.textContent = `Training failed: ${error.message}`;
-      trainBtn.textContent = "Training Failed";
+      if (summary) summary.textContent = `MegaVul model could not be loaded: ${error.message}`;
+      trainBtn.textContent = "Model Load Failed";
     } finally {
       setTimeout(() => {
         trainBtn.disabled = false;
-        trainBtn.textContent = "Train MegaVul Models";
+        trainBtn.textContent = "Load MegaVul Model";
       }, 2200);
     }
   });
