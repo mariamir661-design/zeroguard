@@ -20,9 +20,10 @@ from app.services.dataset_ingestion import load_dataset_records
 from app.services.features import extract_features
 
 
-MODEL_ARTIFACT_PATH = Path("data/models/trained_registry.joblib")
-TRAINING_SUMMARY_PATH = Path("data/datasets/megavul_full_training_summary.json")
-SAVED_BENCHMARK_PATH = Path(__file__).resolve().parents[1] / "data" / "megavul_training_summary.json"
+BACKEND_ROOT = Path(__file__).resolve().parents[2]
+MODEL_ARTIFACT_PATH = BACKEND_ROOT / "data" / "models" / "trained_registry.joblib"
+TRAINING_SUMMARY_PATH = BACKEND_ROOT / "data" / "datasets" / "megavul_full_training_summary.json"
+SAVED_BENCHMARK_PATH = BACKEND_ROOT / "app" / "data" / "megavul_training_summary.json"
 
 FEATURE_NAMES = [
     "parse_error",
@@ -308,6 +309,14 @@ def training_summary() -> TrainingResponse:
         augmentation_notes=registry.augmentation_notes,
         evaluation=training_evaluation() if registry.is_trained else None,
     )
+
+
+def load_mega_vul_model() -> TrainingResponse:
+    """Load the bundled, full-corpus MegaVul model instead of demo-training data."""
+    _load_persisted_registry()
+    if not registry.is_trained or registry.dataset_size < 500:
+        raise ValueError("The saved MegaVul model artifact is unavailable or is a demo-sized model.")
+    return training_summary()
 
 
 def _load_saved_benchmark_summary() -> TrainingResponse | None:

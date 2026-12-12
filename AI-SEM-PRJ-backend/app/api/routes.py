@@ -33,6 +33,7 @@ from app.services.ml_pipeline import (
     train_models,
     training_evaluation,
     training_summary,
+    load_mega_vul_model,
 )
 from app.services.predictor import RiskPredictor
 
@@ -94,6 +95,14 @@ def train_ml(request: TrainingRequest) -> TrainingResponse:
         )
     except (OSError, ValueError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/ml/load", response_model=TrainingResponse)
+def load_ml_model() -> TrainingResponse:
+    try:
+        return load_mega_vul_model()
+    except ValueError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
 @router.get("/ml/experiments", response_model=TrainingResponse)

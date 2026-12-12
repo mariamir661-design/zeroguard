@@ -629,21 +629,11 @@ function initModelLab() {
   if (!trainBtn) return;
   trainBtn.addEventListener("click", async () => {
     trainBtn.disabled = true;
-    trainBtn.textContent = "Training...";
+    trainBtn.textContent = "Loading MegaVul Model...";
     try {
-      const response = await fetch(`${API_BASE_URL}/ml/train`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          include_bilstm: false,
-          dataset_path: "app/data/model_lab_demo.jsonl",
-          use_smote: true,
-          use_gan_augmentation: false,
-          random_state: 42,
-        }),
-      });
+      const response = await fetch(`${API_BASE_URL}/ml/load`, { method: "POST" });
       if (!response.ok) {
-        let detail = `Training returned ${response.status}`;
+        let detail = `Model load returned ${response.status}`;
         try {
           const errorBody = await response.json();
           if (errorBody.detail) detail = errorBody.detail;
@@ -660,15 +650,15 @@ function initModelLab() {
       renderAugmentationSummary(data);
       if (data.evaluation) renderModelEvaluation(data.evaluation);
       else await refreshModelEvaluation();
-      trainBtn.textContent = "Demo Training Complete";
+      trainBtn.textContent = "MegaVul Model Loaded";
     } catch (error) {
       const summary = document.getElementById("model-summary");
-      if (summary) summary.textContent = `Training failed: ${error.message}`;
-      trainBtn.textContent = "Training Failed";
+      if (summary) summary.textContent = `MegaVul model load failed: ${error.message}`;
+      trainBtn.textContent = "Model Load Failed";
     } finally {
       setTimeout(() => {
         trainBtn.disabled = false;
-        trainBtn.textContent = "Train Demo Models";
+        trainBtn.textContent = "Load MegaVul Model";
       }, 2200);
     }
   });
@@ -1046,7 +1036,9 @@ function renderModelSummary(data, metrics = []) {
   const trainedAt = data.trained_at ? new Date(data.trained_at).toLocaleDateString() : "Unknown";
   const summaryNote = data.summary_source === "saved_benchmark"
     ? `Showing saved MegaVul benchmark metrics from ${escHtml(trainedAt)}. This deployment has summary data only; model weights and held-out examples are not loaded.`
-    : "Metrics use a held-out split of the selected labeled dataset. Small datasets are for demonstration only.";
+    : Number(data.dataset_size || 0) >= 500
+      ? "Loaded trained MegaVul model weights. Metrics use its held-out evaluation split."
+      : "Metrics use a held-out split of the selected labeled dataset. Small datasets are for demonstration only.";
   box.innerHTML = `
     <div class="model-summary-row"><span>Last recorded run</span><strong>${escHtml(trainedAt)}</strong></div>
     <div class="model-summary-row"><span>Dataset size</span><strong>${Number(data.dataset_size || 0).toLocaleString()}</strong></div>
