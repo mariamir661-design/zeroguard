@@ -12,6 +12,7 @@ from app.services.ml_pipeline import train_models
 
 DATASET_PATH = "data/datasets/megavul_full_normalized.sanitized.jsonl.gz"
 ARTIFACT_PATH = Path("data/models/trained_registry.joblib")
+SUMMARY_PATH = Path("app/data/megavul_training_summary.json")
 
 
 def main() -> None:
@@ -34,6 +35,8 @@ def main() -> None:
         raise RuntimeError("Training did not update the MegaVul model artifact.")
     if result.dataset_size < 300_000:
         raise RuntimeError(f"Expected full MegaVul training data; only {result.dataset_size} rows were loaded.")
+    SUMMARY_PATH.parent.mkdir(parents=True, exist_ok=True)
+    SUMMARY_PATH.write_text(result.model_dump_json(indent=2) + "\n", encoding="utf-8")
     report = {
         "dataset_size": result.dataset_size,
         "train_size": result.train_size,
@@ -52,6 +55,7 @@ def main() -> None:
         ],
         "artifact_bytes": ARTIFACT_PATH.stat().st_size,
         "artifact_sha256": artifact_hash,
+        "summary_path": str(SUMMARY_PATH),
     }
     print(json.dumps(report, indent=2))
 

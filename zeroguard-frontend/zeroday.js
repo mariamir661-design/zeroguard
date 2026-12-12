@@ -6,6 +6,7 @@ const bootMessages = [
 ];
 
 const API_BASE_URL = (window.ZEROGUARD_API_BASE_URL || "https://zeroguard-backend.vercel.app/api/v1").replace(/\/$/, "");
+const LOCAL_SCAN_STATS_KEY = "zeroguard.insights.daily.v1";
 let latestAnalysis = null;
 let latestCode = "";
 let lastScanVersion = null;
@@ -72,6 +73,67 @@ function updateHistoryRiskStatus(data = {}) {
   const total = Number(data.total_scans || 0);
   const risky = Number(data.risky_count || 0);
   el.textContent = total === 0 ? "NO SCANS" : `${risky} RISKY`;
+}
+
+function readLocalScanDays() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(LOCAL_SCAN_STATS_KEY) || "{}");
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function recordLocalScan(result) {
+  try {
+    const days = readLocalScanDays();
+    const day = new Date().toISOString().slice(0, 10);
+    const entry = days[day] || {
+      total_scans: 0, risky_count: 0, safe_count: 0, risk_score_sum: 0,
+      severity_counts: {critical: 0, high: 0, medium: 0, low: 0}, issue_type_counts: {},
+    };
+    entry.total_scans += 1;
+    if (result.risk_label === "risky") entry.risky_count += 1;
+    else entry.safe_count += 1;
+    entry.risk_score_sum += Number(result.risk_score || 0);
+    const severity = String(result.severity || "").toLowerCase();
+    if (Object.hasOwn(entry.severity_counts, severity)) entry.severity_counts[severity] += 1;
+    for (const issue of result.explanations || []) {
+      const name = String(issue.feature || "").split(":")[0].trim();
+      if (name) entry.issue_type_counts[name] = (entry.issue_type_counts[name] || 0) + 1;
+    }
+    days[day] = entry;
+    for (const oldDay of Object.keys(days).sort().slice(0, -30)) delete days[oldDay];
+    localStorage.setItem(LOCAL_SCAN_STATS_KEY, JSON.stringify(days));
+  } catch {
+    // Private browsing or disabled storage should not interrupt code analysis.
+  }
+}
+
+function mergeLocalScanInsights(data = {}) {
+  if (Number(data.total_scans || 0) > 0) return {...data, insights_source: "backend"};
+  const days = readLocalScanDays();
+  const allLabels = Object.keys(days).sort();
+  const entries = allLabels.map((label) => ({label, ...days[label]}));
+  const timeline = entries.slice(-7);
+  const total = entries.reduce((sum, item) => sum + Number(item.total_scans || 0), 0);
+  if (!total) return {...data, insights_source: "empty"};
+  const severity = {critical: 0, high: 0, medium: 0, low: 0};
+  const issueTypes = {};
+  let risky = 0, safe = 0, riskScoreSum = 0;
+  for (const item of entries) {
+    risky += Number(item.risky_count || 0);
+    safe += Number(item.safe_count || 0);
+    riskScoreSum += Number(item.risk_score_sum || 0);
+    for (const key of Object.keys(severity)) severity[key] += Number(item.severity_counts?.[key] || 0);
+    for (const [key, count] of Object.entries(item.issue_type_counts || {})) issueTypes[key] = (issueTypes[key] || 0) + count;
+  }
+  return {
+    ...data, total_scans: total, risky_count: risky, safe_count: safe,
+    average_risk_score: riskScoreSum / total, severity_counts: severity,
+    issue_type_counts: issueTypes, timeline: timeline.map(({label, severity_counts = {}}) => ({label, ...severity_counts})),
+    insights_source: "browser",
+  };
 }
 
 async function refreshSystemStatus() {
@@ -308,8 +370,10 @@ async function runBackendAnalysis(code, terminal) {
     const result = await response.json();
     latestAnalysis = result;
     latestCode = code;
+    recordLocalScan(result);
     const elapsedSeconds = ((performance.now() - startedAt) / 1000).toFixed(2);
     showResults(code, result, elapsedSeconds);
+    refreshInsights({force: true});
   } catch (error) {
     const scanning = document.getElementById("results-scanning");
     scanning.classList.remove("hidden");
@@ -665,7 +729,7 @@ async function refreshInsights({force = false} = {}) {
       cache: "no-store", signal: AbortSignal.timeout(10000)
     });
     if (!response.ok) throw Error("Insights unavailable");
-    const data = await response.json();
+    const data = mergeLocalScanInsights(await response.json());
     const version = [data.total_scans, data.risky_count, data.recent_alerts?.[0]?.scanned_at].join("|");
     status.textContent = "Live";
     status.classList.remove("offline");
@@ -758,6 +822,11 @@ function chartDefaults() {
 function renderTimelineChart(timeline = []) {
   const ctx = document.getElementById("chart-timeline");
   if (!ctx) return;
+  const hasScans = timeline.some((item) => [item.critical, item.high, item.medium, item.low].some((count) => Number(count || 0) > 0));
+  const empty = document.getElementById("timeline-empty");
+  ctx.hidden = !hasScans;
+  if (empty) empty.hidden = hasScans;
+  if (!hasScans) return;
   const labels = timeline.map((item) => item.label);
   const config = {
     type: "line",
@@ -810,7 +879,7 @@ function renderTypesChart(issueCounts = {}) {
       <span>${escHtml(labels[i])}</span><strong>${n}</strong><span>${Number(share.toFixed(1))}%</span>
       <div><i style="width:${share}%"></i></div>
     </div>`;
-  }).join("") || "<p>No findings recorded yet.</p>";
+  }).join("") || "<p>Run a code scan to populate findings.</p>";
   ctx.parentElement.hidden = !total || typeof Chart === "undefined";
   if (ctx.parentElement.hidden) return;
   const data = {labels,datasets:[{data:entries.map(([,n])=>n),backgroundColor:colors,borderColor:"#080f1f",borderWidth:2}]};
@@ -1010,7 +1079,7 @@ function renderAugmentationSummary(data) {
   box.innerHTML = `
     ${notes.length ? notes.map((note) => `<div class="model-note">${escHtml(note)}</div>`).join("") : `<div class="model-note">No GAN-style augmentation was used in the latest training run.</div>`}
     <div class="model-note">CodeBERT status: ${escHtml(codebert)}</div>
-    <div class="model-note">Training metrics change only when a different model run is loaded.</div>
+    <div class="model-note">Metrics update after a successful MegaVul training run is committed and the backend redeploys.</div>
   `;
 }
 
@@ -1066,7 +1135,14 @@ function updateInsightStats(data) {
     const num = item.querySelector(".stat-num");
     if (num) num.textContent = Number(values[index] || 0).toLocaleString();
   });
-
+  const note = document.getElementById("insight-scan-note");
+  if (note) {
+    note.textContent = data.insights_source === "browser"
+      ? "These counts cover up to 30 days in this browser. Code and filenames are not stored; full shared history needs persistent backend storage."
+      : data.insights_source === "empty"
+        ? "No scans recorded yet. Run a code scan to populate Insights."
+        : "Showing scans available in backend history.";
+  }
 }
 
 async function loadPerformance() {

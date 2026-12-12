@@ -39,6 +39,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -f AI-SEM-PRJ-backend/data/models/trained_registry.joblib
+          git add AI-SEM-PRJ-backend/app/data/megavul_training_summary.json
           if git diff --cached --quiet; then
             echo "Training produced no model artifact changes."
             exit 1

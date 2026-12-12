@@ -230,6 +230,7 @@ void processInput(char *input) {
           <div class="card chart-card">
             <div class="card-header"><span class="card-icon">◈</span><h2>Scans by severity</h2></div>
             <canvas id="chart-timeline" height="200"></canvas>
+            <p id="timeline-empty" class="model-note" hidden>No scan history yet. Run a code scan to populate this chart.</p>
           </div>
           <div class="card chart-card">
             <div class="card-header"><span class="card-icon">◈</span><h2>Most frequent findings</h2></div>
@@ -274,6 +275,7 @@ void processInput(char *input) {
               <div class="stat-item"><span class="stat-num">—</span><span class="stat-lbl">Critical scans</span></div>
               <div class="stat-item"><span class="stat-num safe">—</span><span class="stat-lbl">Safe scans</span></div>
             </div>
+            <p id="insight-scan-note" class="model-note" style="padding: 12px 20px">Loading scan history…</p>
           </div>
         </div>
       </div>

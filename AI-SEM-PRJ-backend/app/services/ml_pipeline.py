@@ -152,8 +152,8 @@ def train_models(
                 augmentation_notes.append(f"SMOTE checked class balance; training rows stayed at {len(X_train)} because classes were already balanced.")
             else:
                 augmentation_notes.append(f"SMOTE balancing changed training rows from {before} to {len(X_train)}.")
-        except Exception:
-            augmentation_notes.append("SMOTE balancing was requested but could not be applied.")
+        except Exception as exc:
+            augmentation_notes.append(f"SMOTE balancing could not be applied: {type(exc).__name__}: {exc}")
     if use_gan_augmentation and len(set(y_train)) == 2:
         before = len(X_train)
         X_train, y_train, gan_note = _feature_space_gan_augment(X_train, y_train, random_state=random_state)
@@ -619,16 +619,8 @@ def _codebert_status_metric() -> ModelMetric:
 
 
 def _transformer_status() -> dict[str, str]:
-    try:
-        import torch  # noqa: F401
-        import transformers  # noqa: F401
-    except Exception as exc:
-        return {"codebert": f"package unavailable: {exc}"}
     return {
-        "codebert": (
-            "transformers and torch installed; pretrained CodeBERT weights are not bundled locally. "
-            "Place/download microsoft/codebert-base weights to enable transformer fine-tuning."
-        )
+        "codebert": "Not trained: CodeBERT fine-tuning is not implemented in this MegaVul training workflow."
     }
 
 
