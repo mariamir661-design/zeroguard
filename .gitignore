@@ -31,7 +31,8 @@ desktop.ini
 
 # Local logs and generated runtime/model artifacts
 *.log
-AI-SEM-PRJ-backend/data/datasets/
+AI-SEM-PRJ-backend/data/datasets/*
+!AI-SEM-PRJ-backend/data/datasets/megavul_full_normalized.sanitized.jsonl.gz
 AI-SEM-PRJ-backend/data/models/
 
 # Tester or user supplied data

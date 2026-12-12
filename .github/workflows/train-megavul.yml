@@ -1,0 +1,47 @@
+name: Train MegaVul model
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: train-megavul-main
+  cancel-in-progress: false
+
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: AI-SEM-PRJ-backend/requirements.txt
+
+      - name: Install backend dependencies
+        run: python -m pip install -r AI-SEM-PRJ-backend/requirements.txt
+
+      - name: Train on sanitized MegaVul corpus
+        working-directory: AI-SEM-PRJ-backend
+        run: python scripts/train_megavul.py
+
+      - name: Commit trained model weights
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f AI-SEM-PRJ-backend/data/models/trained_registry.joblib
+          if git diff --cached --quiet; then
+            echo "Training produced no model artifact changes."
+            exit 1
+          fi
+          git commit -m "Train MegaVul model"
+          git push origin HEAD:main

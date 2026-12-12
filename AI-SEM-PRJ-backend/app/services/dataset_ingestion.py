@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import csv
+import gzip
 import json
 from collections import Counter
 from pathlib import Path
@@ -17,6 +18,9 @@ def load_dataset_records(path: str | None = None) -> list[dict[str, Any]]:
     if not target.exists():
         return []
 
+    if target.name.lower().endswith(".jsonl.gz"):
+        with gzip.open(target, "rt", encoding="utf-8") as handle:
+            return [json.loads(line) for line in handle if line.strip()]
     if target.suffix.lower() == ".jsonl":
         return [json.loads(line) for line in target.read_text(encoding="utf-8").splitlines() if line.strip()]
     if target.suffix.lower() == ".json":

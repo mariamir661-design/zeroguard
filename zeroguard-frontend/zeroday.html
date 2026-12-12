@@ -296,9 +296,9 @@ void processInput(char *input) {
           <div class="card metrics-card">
             <div class="card-header"><span class="card-icon">◎</span><h2>Training Summary</h2></div>
             <div class="card-actions" style="padding: 0 20px 8px">
-              <button class="btn-ghost" id="train-gan-btn">Load MegaVul Model</button>
+              <a class="btn-ghost" id="train-gan-btn" href="https://github.com/mariamir661-design/zeroguard/actions/workflows/train-megavul.yml" target="_blank" rel="noopener">Train MegaVul Models</a>
             </div>
-            <p class="model-evaluation-note" style="padding: 0 20px 8px">Loads the bundled MegaVul-trained weights. Retraining requires the 423 MB source dataset, which is not included in the Vercel deployment.</p>
+            <p class="model-evaluation-note" style="padding: 0 20px 8px">This opens the hosted training workflow. Choose <b>Run workflow</b> in GitHub Actions; when training finishes, the model artifact is committed to main and Vercel redeploys it.</p>
             <div class="model-summary" id="model-summary"></div>
           </div>
           <div class="card metrics-card">

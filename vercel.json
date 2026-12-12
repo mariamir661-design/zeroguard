@@ -1,0 +1,8 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "main.py": {
+      "excludeFiles": "AI-SEM-PRJ-backend/data/datasets/megavul_full_normalized.sanitized.jsonl.gz"
+    }
+  }
+}

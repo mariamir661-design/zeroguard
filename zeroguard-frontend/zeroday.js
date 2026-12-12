@@ -650,50 +650,8 @@ function initInsights() {
 }
 
 function initModelLab() {
-  const trainBtn = document.getElementById("train-gan-btn");
   const exportBtn = document.getElementById("export-evaluation-btn");
   if (exportBtn) exportBtn.addEventListener("click", exportModelEvaluationCsv);
-  if (!trainBtn) return;
-  trainBtn.addEventListener("click", async () => {
-    trainBtn.disabled = true;
-    trainBtn.textContent = "Loading MegaVul Model...";
-    try {
-      // Vercel serves the bundled full MegaVul-trained weights, but does not
-      // bundle the 423 MB source JSONL required to retrain them on each click.
-      const response = await fetch(`${API_BASE_URL}/ml/experiments`, { cache: "no-store" });
-      if (!response.ok) {
-        let detail = `Model load returned ${response.status}`;
-        try {
-          const errorBody = await response.json();
-          if (errorBody.detail) detail = errorBody.detail;
-        } catch (error) {
-          // Keep the HTTP status message when the backend did not return JSON.
-        }
-        throw new Error(detail);
-      }
-      const data = await response.json();
-      const trained = (data.metrics || []).filter((item) => item.status === "trained");
-      if (!(data.active_models || []).length || !trained.length) {
-        throw new Error("No bundled MegaVul model weights are available in this deployment.");
-      }
-      renderModelAccuracyChart(trained);
-      renderModelPrecisionRecallChart(trained);
-      renderModelSummary(data, trained);
-      updatePerformanceMetrics(data);
-      renderAugmentationSummary(data);
-      await refreshModelEvaluation();
-      trainBtn.textContent = "MegaVul Model Loaded";
-    } catch (error) {
-      const summary = document.getElementById("model-summary");
-      if (summary) summary.textContent = `MegaVul model could not be loaded: ${error.message}`;
-      trainBtn.textContent = "Model Load Failed";
-    } finally {
-      setTimeout(() => {
-        trainBtn.disabled = false;
-        trainBtn.textContent = "Load MegaVul Model";
-      }, 2200);
-    }
-  });
 }
  
 async function refreshInsights({force = false} = {}) {
