@@ -1033,13 +1033,18 @@ function renderModelSummary(data, metrics = []) {
   if (!box) return;
   const best = data.best_model || "not trained";
   const bestMetric = metrics.find((item) => item.model === best);
+  const trainedAt = data.trained_at ? new Date(data.trained_at).toLocaleDateString() : "Unknown";
+  const summaryNote = data.summary_source === "saved_benchmark"
+    ? `Showing saved MegaVul benchmark metrics from ${escHtml(trainedAt)}. This deployment has summary data only; model weights and held-out examples are not loaded.`
+    : "Metrics use a held-out split of the selected labeled dataset. Small datasets are for demonstration only.";
   box.innerHTML = `
+    <div class="model-summary-row"><span>Last recorded run</span><strong>${escHtml(trainedAt)}</strong></div>
     <div class="model-summary-row"><span>Dataset size</span><strong>${Number(data.dataset_size || 0).toLocaleString()}</strong></div>
     <div class="model-summary-row"><span>Training rows</span><strong>${Number(data.train_size || 0).toLocaleString()}</strong></div>
     <div class="model-summary-row"><span>Testing rows</span><strong>${Number(data.test_size || 0).toLocaleString()}</strong></div>
     <div class="model-summary-row"><span>Best model</span><strong>${escHtml(best)}</strong></div>
     <div class="model-summary-row"><span>Best accuracy</span><strong>${bestMetric ? `${Math.round(bestMetric.accuracy * 100)}%` : "N/A"}</strong></div>
-    <div class="model-note">Metrics use a held-out split of the selected labeled dataset. Small datasets are for demonstration only.</div>
+    <div class="model-note">${summaryNote}</div>
   `;
 }
 

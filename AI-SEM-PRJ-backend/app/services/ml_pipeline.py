@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -21,6 +22,7 @@ from app.services.features import extract_features
 
 MODEL_ARTIFACT_PATH = Path("data/models/trained_registry.joblib")
 TRAINING_SUMMARY_PATH = Path("data/datasets/megavul_full_training_summary.json")
+SAVED_BENCHMARK_PATH = Path(__file__).resolve().parents[1] / "data" / "megavul_training_summary.json"
 
 FEATURE_NAMES = [
     "parse_error",
@@ -285,8 +287,13 @@ def train_models(
 def training_summary() -> TrainingResponse:
     if not registry.is_trained:
         _load_persisted_registry()
+    if not registry.is_trained:
+        saved_benchmark = _load_saved_benchmark_summary()
+        if saved_benchmark is not None:
+            return saved_benchmark
     return TrainingResponse(
         trained_at=registry.trained_at or "",
+        summary_source="trained_run",
         dataset_size=registry.dataset_size,
         train_size=registry.train_size,
         test_size=registry.test_size,
@@ -296,6 +303,15 @@ def training_summary() -> TrainingResponse:
         transformer_status=registry.transformer_status or _transformer_status(),
         augmentation_notes=registry.augmentation_notes,
     )
+
+
+def _load_saved_benchmark_summary() -> TrainingResponse | None:
+    try:
+        data = json.loads(SAVED_BENCHMARK_PATH.read_text(encoding="utf-8"))
+        data["summary_source"] = "saved_benchmark"
+        return TrainingResponse(**data)
+    except (OSError, ValueError):
+        return None
 
 
 def training_evaluation() -> ModelEvaluationResponse:

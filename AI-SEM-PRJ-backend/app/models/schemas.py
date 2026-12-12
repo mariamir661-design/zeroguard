@@ -96,6 +96,7 @@ class ModelMetric(BaseModel):
 
 class TrainingResponse(BaseModel):
     trained_at: str
+    summary_source: str = "trained_run"
     dataset_size: int
     train_size: int
     test_size: int
