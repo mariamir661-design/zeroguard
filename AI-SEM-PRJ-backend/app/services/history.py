@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 from collections import Counter, deque
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from app.core.config import get_settings
 from app.models.schemas import AnalysisResponse, InsightAlert, InsightsResponse
@@ -56,6 +57,7 @@ class ScanHistory:
 
         return InsightsResponse(
             total_scans=total,
+            daily_scans=self._daily_scan_count(items),
             risky_count=risky,
             safe_count=safe,
             average_risk_score=average,
@@ -78,14 +80,37 @@ class ScanHistory:
             ],
         )
 
+    def _daily_scan_count(self, items: list[dict]) -> int:
+        local_tz = ZoneInfo("Asia/Karachi")
+        today = datetime.now(local_tz).date()
+        start_local = datetime.combine(today, datetime.min.time(), tzinfo=local_tz)
+        end_local = start_local + timedelta(days=1)
+        start_utc = start_local.astimezone(timezone.utc).isoformat()
+        end_utc = end_local.astimezone(timezone.utc).isoformat()
+
+        collection = self._mongo_collection()
+        if collection is not None:
+            try:
+                return int(collection.count_documents({"scanned_at": {"$gte": start_utc, "$lt": end_utc}}))
+            except Exception:
+                self._collection = None
+
+        return sum(
+            1
+            for item in items
+            if datetime.fromisoformat(item["scanned_at"].replace("Z", "+00:00")).astimezone(local_tz).date() == today
+        )
+
     def _timeline(self, items: list[dict]) -> list[dict[str, int | str]]:
         by_day: dict[str, Counter[str]] = {}
         for item in items:
-            label = item["scanned_at"][:10]
+            label = datetime.fromisoformat(item["scanned_at"].replace("Z", "+00:00")).astimezone(
+                ZoneInfo("Asia/Karachi")
+            ).date().isoformat()
             by_day.setdefault(label, Counter()).update([item["severity"]])
 
         if not by_day:
-            today = datetime.now(timezone.utc).date().isoformat()
+            today = datetime.now(ZoneInfo("Asia/Karachi")).date().isoformat()
             return [{"label": today, "critical": 0, "high": 0, "medium": 0, "low": 0}]
 
         labels = sorted(by_day)[-7:]

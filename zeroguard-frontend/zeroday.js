@@ -66,7 +66,7 @@ function initApp() {
 function updateScanCounter(data) {
   const el = document.getElementById("scan-count");
   if (!el) return;
-  el.textContent = Number(data?.total_scans || 0).toLocaleString();
+  el.textContent = Number(data?.daily_scans ?? data?.total_scans ?? 0).toLocaleString();
 }
 
 function updateHistoryRiskStatus(data = {}) {

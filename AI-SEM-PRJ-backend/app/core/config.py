@@ -11,7 +11,7 @@ class Settings(BaseSettings):
     version: str = "1.0.0"
     risk_threshold: float = 0.30
     high_risk_threshold: float = 0.75
-    mongodb_uri: str = "mongodb://localhost:27017"
+    mongodb_uri: str | None = None
     mongodb_database: str = "zeroguard"
     mongodb_scan_collection: str = "scans"
     mongodb_timeout_ms: int = 1000

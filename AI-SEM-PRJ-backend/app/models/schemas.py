@@ -209,6 +209,7 @@ class InsightAlert(BaseModel):
 
 class InsightsResponse(BaseModel):
     total_scans: int
+    daily_scans: int
     risky_count: int
     safe_count: int
     average_risk_score: float
