@@ -915,15 +915,17 @@ function renderModelEvaluation(data) {
   if (!summary || !tbody) return;
   modelEvaluation = data;
   const cases = data.cases || [];
-  summary.textContent = data.trained
+  summary.textContent = data.trained && Number(data.total_test_cases || 0) > 0
     ? `${data.model}: ${data.total_errors} actual errors across ${Number(data.total_test_cases || 0).toLocaleString()} held-out cases. Showing ${cases.length} error and reference cases${data.errors_truncated ? "; error list capped at 200" : ""}.`
-    : "No trained model or held-out evaluation cases are available yet.";
+    : data.trained
+      ? `${data.model} is loaded, but this saved model has no held-out evaluation examples.`
+      : "No trained model or held-out evaluation cases are available yet.";
   tbody.replaceChildren();
   if (!cases.length) {
     const row = document.createElement("tr");
     const cell = document.createElement("td");
     cell.colSpan = 7;
-    cell.textContent = "No evaluation records are available. Train the Model Lab to generate cases.";
+    cell.textContent = "The saved model includes weights and summary metrics, but no held-out example snippets were saved.";
     row.append(cell);
     tbody.append(row);
   } else {
