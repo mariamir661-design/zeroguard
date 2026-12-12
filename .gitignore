@@ -32,6 +32,7 @@ desktop.ini
 # Local logs and generated runtime/model artifacts
 *.log
 AI-SEM-PRJ-backend/data/datasets/
+AI-SEM-PRJ-backend/data/history.sqlite3*
 AI-SEM-PRJ-backend/data/models/
 !AI-SEM-PRJ-backend/data/models/
 AI-SEM-PRJ-backend/data/models/*

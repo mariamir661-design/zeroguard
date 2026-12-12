@@ -1,7 +1,13 @@
 from __future__ import annotations
 
 from collections import Counter, deque
+from contextlib import closing
 from datetime import datetime, timezone
+import json
+import os
+from pathlib import Path
+import sqlite3
+from threading import Lock
 from zoneinfo import ZoneInfo
 
 from app.models.schemas import AnalysisResponse, InsightAlert, InsightsResponse
@@ -11,6 +17,22 @@ class ScanHistory:
     def __init__(self, max_items: int = 500) -> None:
         self._items: deque[dict] = deque(maxlen=max_items)
         self.max_items = max_items
+        self._lock = Lock()
+        self.path = Path(
+            os.environ.get("ZEROGUARD_HISTORY_DB")
+            or Path(__file__).resolve().parents[2] / "data" / "history.sqlite3"
+        )
+
+    @property
+    def _is_ephemeral(self) -> bool:
+        # Vercel's function filesystem is temporary; use memory there.
+        return bool(os.getenv("VERCEL"))
+
+    def _connect(self) -> sqlite3.Connection:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        db = sqlite3.connect(self.path, timeout=10)
+        db.execute("CREATE TABLE IF NOT EXISTS scans (id INTEGER PRIMARY KEY, payload TEXT NOT NULL)")
+        return db
 
     def record(self, result: AnalysisResponse) -> None:
         top_issue = result.explanations[0].feature if result.explanations else "none"
@@ -30,7 +52,11 @@ class ScanHistory:
             "metadata": result.metadata,
             "scanned_at": datetime.now(timezone.utc).isoformat(),
         }
-        self._items.append(item)
+        if self._is_ephemeral:
+            self._items.append(item)
+        else:
+            with self._lock, closing(self._connect()) as db, db:
+                db.execute("INSERT INTO scans(payload) VALUES (?)", (json.dumps(item),))
 
     def insights(self) -> InsightsResponse:
         items = self._load_items()
@@ -104,13 +130,22 @@ class ScanHistory:
         ]
 
     def storage_status(self) -> dict[str, str | bool]:
-        return {"storage": "memory", "persistent": False}
+        storage = "memory" if self._is_ephemeral else "sqlite"
+        return {"storage": storage, "persistent": storage == "sqlite"}
 
     def latest_scan(self) -> dict | None:
-        return self._items[-1] if self._items else None
+        if self._is_ephemeral:
+            return self._items[-1] if self._items else None
+        with self._lock, closing(self._connect()) as db:
+            row = db.execute("SELECT payload FROM scans ORDER BY id DESC LIMIT 1").fetchone()
+        return json.loads(row[0]) if row else None
 
     def _load_items(self) -> list[dict]:
-        return list(self._items)
+        if self._is_ephemeral:
+            return list(self._items)
+        with self._lock, closing(self._connect()) as db:
+            rows = db.execute("SELECT payload FROM scans ORDER BY id").fetchall()
+        return [json.loads(row[0]) for row in rows]
 
 
 scan_history = ScanHistory()

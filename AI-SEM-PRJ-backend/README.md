@@ -18,7 +18,8 @@ The implementation is intentionally demo-friendly: it runs offline using explain
 - Transformer stack support through PyTorch and HuggingFace Transformers
 - Remediation text and safer code patch templates
 - Batch analysis endpoint
-- In-memory scan history for the current backend process
+- Deterministic logic checks for common arithmetic, boundary, and validation mistakes
+- Persistent local scan history with SQLite and in-memory history on Vercel
 - Health and model-info endpoints
 - Pytest test suite
 
@@ -49,11 +50,11 @@ python -m http.server 5500 --directory zeroguard-frontend
 
 Then open `http://127.0.0.1:5500/zeroday.html`. The frontend defaults to the local API above. For another deployment, define `window.ZEROGUARD_API_BASE_URL` before `zeroday.js` loads, including the `/api/v1` path.
 
-The Model Lab header counts successful scans for the current day in Asia/Karachi time using this browser's local storage. That count survives page refreshes in the same browser, but it is not shared across devices and is cleared if browser storage is removed. Backend scan history is temporary and may reset between serverless requests.
+The Model Lab header counts successful scans for the current day in Asia/Karachi time using this browser's local storage. That count survives page refreshes in the same browser, but it is not shared across devices and is cleared if browser storage is removed. Local backend scan history is saved to `data/history.sqlite3` (override with `ZEROGUARD_HISTORY_DB`); Vercel uses temporary in-memory history because its function filesystem is not durable.
 
 Model training uses labeled examples from `data/datasets/normalized_dataset.jsonl` by default. Training will return a clear error if the file is missing, has invalid labels, or does not include enough examples from both classes; it no longer silently substitutes generated demo examples. Metrics from datasets with fewer than 500 examples are marked as demonstration-only in the response.
 
-The `/api/v1/storage` endpoint reports that the backend uses temporary in-memory storage (`persistent: false`).
+The `/api/v1/storage` endpoint reports the active backend history store and whether it is persistent. No MongoDB connection or credential is required.
 
 ## Flask Compatibility
 

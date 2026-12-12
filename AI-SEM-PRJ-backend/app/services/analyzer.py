@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+from itertools import islice
+
 from app.core.config import Settings
 from app.models.schemas import ExplanationItem, Remediation
 from app.models.schemas import AnalysisResponse, BatchAnalysisResponse, CodeAnalysisRequest
 from app.services.advanced_ai import llm_remediation
+from app.services.business_checks import business_checks
 from app.services.features import extract_features
 from app.services.ml_pipeline import explain_xai, predict_ml, registry
 from app.services.predictor import RiskPredictor
@@ -17,6 +20,9 @@ class VulnerabilityAnalyzer:
 
     def analyze(self, request: CodeAnalysisRequest) -> AnalysisResponse:
         features = extract_features(request.code, request.language)
+        # Add deterministic calculation and validation findings without changing
+        # the trained model's feature schema.
+        features.pattern_hits[:0] = list(islice(business_checks(request.code, request.language), 10))
         prediction = self.predictor.predict(features, self.settings.risk_threshold)
         ml_prediction = predict_ml(request.code, request.language)
         explanations = build_explanations(features, prediction.contributions)
