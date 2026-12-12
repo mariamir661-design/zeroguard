@@ -10,7 +10,7 @@ const bootMessages = [
   "System ready.",
 ];
 
-const API_BASE_URL = (window.ZEROGUARD_API_BASE_URL || "http://127.0.0.1:8010/api/v1").replace(/\/$/, "");
+const API_BASE_URL = (window.ZEROGUARD_API_BASE_URL || "https://zeroguard-backend.vercel.app/api/v1").replace(/\/$/, "");
 let latestAnalysis = null;
 let latestCode = "";
 let lastInsightsRefresh = 0;
