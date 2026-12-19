@@ -1,15 +1,28 @@
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+from app.services.input_validation import normalize_language, validate_source_code
 
 
 Language = Literal["python", "c", "cpp", "javascript", "java", "php", "unknown"]
 
 
 class CodeAnalysisRequest(BaseModel):
-    code: str = Field(..., min_length=1, description="Source code snippet to analyze.")
-    language: Language = Field(default="python", description="Programming language.")
+    language: str = Field(default="python", description="Programming language.")
+    code: str = Field(..., description="Source code snippet to analyze.")
     filename: str | None = Field(default=None, description="Optional file name for reports.")
+
+    @field_validator("language", mode="before")
+    @classmethod
+    def supported_language(cls, value: str) -> str:
+        return normalize_language(value)
+
+    @field_validator("code")
+    @classmethod
+    def valid_source(cls, value: str, info) -> str:
+        language = info.data.get("language", "python")
+        validate_source_code(value, language)
+        return value
 
 
 class BatchAnalysisRequest(BaseModel):

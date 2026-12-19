@@ -402,6 +402,7 @@ body {
   transform: translateY(-1px);
 }
 .btn-analyze:active { transform: translateY(0); }
+.input-validation-error { color: var(--neon-red); margin: 10px 0 0; font-size: .9rem; line-height: 1.5; }
 .btn-scan-icon { font-size: 1.1rem; animation: rotateSlow 4s linear infinite; }
 @keyframes rotateSlow { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
  

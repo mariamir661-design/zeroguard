@@ -1,6 +1,7 @@
 from fastapi.testclient import TestClient
 
 from app.main import app
+from app.services.input_validation import INVALID_INPUT_MESSAGE
 
 
 client = TestClient(app)
@@ -24,6 +25,41 @@ def test_analyze_endpoint_returns_xai_payload():
     assert body["risk_label"] == "risky"
     assert body["explanations"]
     assert body["remediation"]["summary"]
+
+
+def test_analyze_accepts_short_code_in_each_supported_language():
+    snippets = {
+        "python": "x = 1",
+        "javascript": "const x = 1;",
+        "java": "int x = 1;",
+        "c": "int x = 1;",
+        "cpp": "int x = 1;",
+        "php": "$x = 1;",
+    }
+    for language, code in snippets.items():
+        response = client.post("/api/v1/analyze", json={"language": language, "code": code})
+        assert response.status_code == 200, (language, response.text)
+
+    response = client.post(
+        "/api/v1/analyze",
+        json={"language": "cpp", "code": "#include<iostream>"},
+    )
+    assert response.status_code == 200, response.text
+
+
+def test_analyze_rejects_invalid_code_and_language():
+    before = client.get("/api/v1/insights").json()["total_scans"]
+    invalid_codes = ["", "   \n\t", "12345", "hello", "a"]
+    for code in invalid_codes:
+        response = client.post("/api/v1/analyze", json={"language": "python", "code": code})
+        assert response.status_code == 422, (code, response.text)
+        assert INVALID_INPUT_MESSAGE in response.text
+
+    response = client.post("/api/v1/analyze", json={"language": "ruby", "code": "puts 'hello'"})
+    assert response.status_code == 422
+    assert INVALID_INPUT_MESSAGE in response.text
+    after = client.get("/api/v1/insights").json()["total_scans"]
+    assert after == before
 
 
 def test_insights_endpoint_tracks_scans():

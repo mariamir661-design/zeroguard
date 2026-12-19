@@ -11,6 +11,7 @@ from app.services.business_checks import business_checks
 from app.services.ml_pipeline import explain_xai, predict_ml, registry
 from app.services.predictor import RiskPredictor
 from app.services.remediation import build_explanations, build_remediation, top_feature_values
+from app.services.input_validation import validate_source_code
 
 
 class VulnerabilityAnalyzer:
@@ -19,6 +20,7 @@ class VulnerabilityAnalyzer:
         self.predictor = predictor or RiskPredictor()
 
     def analyze(self, request: CodeAnalysisRequest) -> AnalysisResponse:
+        validate_source_code(request.code, request.language)
         features = extract_features(request.code, request.language)
         # Keep scenario checks separate from the trained model's input schema.
         features.pattern_hits[:0] = list(islice(business_checks(request.code, request.language), 10))

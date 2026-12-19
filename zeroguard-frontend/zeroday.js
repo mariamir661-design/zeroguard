@@ -6,6 +6,7 @@ const bootMessages = [
 ];
 
 const API_BASE_URL = (window.ZEROGUARD_API_BASE_URL || "https://zeroguard-backend.vercel.app/api/v1").replace(/\/$/, "");
+const INVALID_INPUT_MESSAGE = "Invalid input: Please enter valid source code in one of the 6 supported languages (Python, JavaScript, Java, C, C++, or PHP).";
 const LOCAL_SCAN_STATS_KEY = "zeroguard.insights.daily.v1";
 let latestAnalysis = null;
 let latestCode = "";
@@ -317,11 +318,31 @@ SCAN_LOGS.push(
  
 function initAnalyzer() {
   const btn = document.getElementById("analyze-btn");
+  document.getElementById("code-editor")?.addEventListener("input", () => showEditorValidationError(""));
   btn.addEventListener("click", () => {
     const code = document.getElementById("code-editor").value.trim();
-    if (!code) { flashError(btn); return; }
+    const language = getSelectedLanguage(code);
+    const error = validateEditorInput(code, language);
+    showEditorValidationError(error);
+    if (error) { flashError(btn); return; }
     runAnalysis(code);
   });
+}
+
+function validateEditorInput(code, language) {
+  const source = String(code || "").trim();
+  const idents = source.match(/[A-Za-z_$][A-Za-z0-9_$]*/g) || [];
+  if (!new Set(["python", "javascript", "java", "c", "cpp", "php"]).has(language) ||
+      /^[\d\s.+-]+$/.test(source) ||
+      (idents.length === 1 && source === idents[0])) return INVALID_INPUT_MESSAGE;
+  return "";
+}
+
+function showEditorValidationError(message) {
+  const error = document.getElementById("editor-validation-error");
+  if (!error) return;
+  error.textContent = message;
+  error.classList.toggle("hidden", !message);
 }
  
 function flashError(btn) {
@@ -363,8 +384,23 @@ async function runBackendAnalysis(code, terminal) {
     });
 
     if (!response.ok) {
+      if (response.status === 422) {
+        showEditorValidationError(INVALID_INPUT_MESSAGE);
+        document.getElementById("results-scanning").classList.add("hidden");
+        document.getElementById("results-idle").classList.remove("hidden");
+        return;
+      }
       const message = await response.text();
-      throw new Error(message || `Backend returned ${response.status}`);
+      const scanning = document.getElementById("results-scanning");
+      scanning.classList.remove("hidden");
+      scanning.classList.add("scan-error");
+      scanning.querySelector(".scan-animation")?.classList.add("hidden");
+      if (response.status >= 500) {
+        appendTerminalLine(terminal, "!", `Backend error (HTTP ${response.status}). The server responded but could not complete analysis. Check the Vercel function logs. ${message}`, "err");
+      } else {
+        appendTerminalLine(terminal, "!", `Request rejected (HTTP ${response.status}). ${message}`, "err");
+      }
+      return;
     }
 
     const result = await response.json();
@@ -380,7 +416,9 @@ async function runBackendAnalysis(code, terminal) {
     scanning.classList.add("scan-error");
     scanning.querySelector(".scan-animation")?.classList.add("hidden");
     if (error instanceof TypeError) {
-      appendTerminalLine(terminal, "!", `Could not reach the analysis API at ${API_BASE_URL}. Start the backend, then retry.`, "err");
+      appendTerminalLine(terminal, "!", `Network/CORS error connecting to ${API_BASE_URL}. Check the backend health URL and allow the deployed frontend origin in CORS. Browser details may be available in DevTools.`, "err");
+    } else if (error?.name === "TimeoutError" || error?.name === "AbortError") {
+      appendTerminalLine(terminal, "!", "The analysis request timed out. The backend may be cold-starting or the function may have exceeded its execution limit.", "err");
     } else {
       appendTerminalLine(terminal, "!", `Analysis failed: ${error.message}`, "err");
     }
